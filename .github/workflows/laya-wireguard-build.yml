@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       publish_prerelease:
-        description: Publish the generated APKs as a GitHub pre-release
+        description: Publish APKs directly to a GitHub pre-release instead of Actions artifact storage
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
@@ -107,7 +107,9 @@ jobs:
           sha256sum distribution/*.apk > distribution/SHA256SUMS.txt
           ls -lh distribution
 
-      - name: Upload APK artifacts
+      # Prefer Releases for the large APKs so Actions artifact storage is not consumed.
+      - name: Upload APK artifacts (fallback)
+        if: ${{ !inputs.publish_prerelease }}
         uses: actions/upload-artifact@v4
         with:
           name: Laya-1.9.9-WireGuard-R8-APK-${{ github.run_number }}
@@ -115,14 +117,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub pre-release (optional)
-        if: inputs.publish_prerelease
+      - name: Publish GitHub pre-release
+        if: ${{ inputs.publish_prerelease }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="laya-1.9.9-wireguard-${GITHUB_RUN_NUMBER}"
+          tag="laya-1.9.9-wireguard-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" distribution/* \
             --target "$GITHUB_SHA" \
-            --title "Laya 1.9.9 WireGuard test #${GITHUB_RUN_NUMBER}" \
+            --title "Laya 1.9.9 WireGuard test #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
             --prerelease \
             --notes "Experimental app-local WireGuard build for Laya v1.9.9. Test package uses a separate application ID. Verify tunnel egress, DNS, playback, downloads and login on-device before relying on it."
