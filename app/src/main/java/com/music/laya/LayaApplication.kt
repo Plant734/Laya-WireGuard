@@ -1,5 +1,9 @@
 package com.music.laya
 
+import com.music.laya.proxy.AppWireGuard
+import com.music.laya.proxy.AppProxyStore
+import com.music.laya.proxy.AppProxyRelaunchActivity
+import com.music.laya.data.Http
 import okio.Path.Companion.toOkioPath
 import android.app.Application
 import android.content.Intent
@@ -60,6 +64,9 @@ class LayaApplication : Application(), SingletonImageLoader.Factory {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        if (AppProxyRelaunchActivity.isRelaunchProcess(this)) return
+        val proxyStartup = AppWireGuard.startAtProcessLaunch(this, AppProxyStore.read(this))
+        Http.configureAtStartup(proxyStartup.route, proxyStartup.proxyAuthorization)
         com.music.laya.ui.theme.SFProDisplay = androidx.compose.ui.text.font.FontFamily(
             androidx.compose.ui.text.font.Font(R.font.sf_pro_display_regular, androidx.compose.ui.text.font.FontWeight.W400),
             androidx.compose.ui.text.font.Font(R.font.sf_pro_display_medium, androidx.compose.ui.text.font.FontWeight.W500),
@@ -248,7 +255,7 @@ class LayaApplication : Application(), SingletonImageLoader.Factory {
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
     private val coilHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        Http.transportClient.newBuilder()
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

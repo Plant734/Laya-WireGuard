@@ -1,0 +1,10 @@
+Build boundary
+==============
+
+This bundle prepares the Laya v1.9.9 source patch and a manual GitHub Actions
+workflow. No Gradle task, Android build, Go/NDK native compilation, APK signing,
+APK packaging, or device test has been run.
+
+The workflow is workflow_dispatch-only. It does not run when this patch is
+applied. To build later, push the patched Laya source tree to a repository you
+control and explicitly dispatch the workflow.

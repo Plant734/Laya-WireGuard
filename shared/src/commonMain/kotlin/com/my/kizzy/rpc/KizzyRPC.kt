@@ -12,6 +12,7 @@
 
 package com.my.kizzy.rpc
 
+import com.music.laya.platform.ktorClient
 import com.my.kizzy.gateway.DiscordWebSocket
 import com.my.kizzy.gateway.entities.presence.Activity
 import com.my.kizzy.gateway.entities.presence.Assets
@@ -39,7 +40,7 @@ open class KizzyRPC(
     private val superPropertiesBase64: String? = null,
 ) {
     private val discordWebSocket = DiscordWebSocket(token, os, browser, device)
-    private val discordApiClient = HttpClient()
+    private val discordApiClient = ktorClient {}
 
     fun closeRPC() {
         discordWebSocket.close()

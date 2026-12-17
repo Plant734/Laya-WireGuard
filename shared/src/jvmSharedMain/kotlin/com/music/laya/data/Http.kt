@@ -126,13 +126,50 @@ object Http {
         chain.proceed(request)
     }
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    // Process-frozen proxy route. LayaApplication configures this before any client is constructed.
+    @Volatile private var startupRoute: AppProxyRoute = AppProxyRoute.DIRECT
+    @Volatile private var startupProxyAuthorization: String? = null
+    @Volatile private var startupConfigured = false
+
+    val configuredRoute: AppProxyRoute get() = startupRoute
+
+    @Synchronized
+    fun configureAtStartup(route: AppProxyRoute, proxyAuthorization: String? = null) {
+        check(!startupConfigured) { "Laya proxy changes require a full process restart" }
+        val checked = route.validated()
+        require(checked.kind != AppProxyKind.WIREGUARD_LOCAL || !proxyAuthorization.isNullOrBlank()) {
+            "An authenticated local WireGuard proxy requires a process credential"
+        }
+        startupRoute = checked
+        startupProxyAuthorization = proxyAuthorization
+        startupConfigured = true
+    }
+
+    private fun newBaseClient(): OkHttpClient = OkHttpClient.Builder()
+        .apply {
+            if (startupRoute.kind != AppProxyKind.DIRECT) proxy(startupRoute.javaProxy())
+            if (startupRoute.kind == AppProxyKind.WIREGUARD_LOCAL) {
+                // OkHttp sends Proxy-Authorization only to the selected proxy, not to origin servers.
+                proxyAuthenticator(okhttp3.Authenticator { _, response ->
+                    val secret = startupProxyAuthorization ?: return@Authenticator null
+                    if (response.request.header("Proxy-Authorization") == secret) null
+                    else response.request.newBuilder().header("Proxy-Authorization", secret).build()
+                })
+            }
+        }
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        .addInterceptor(webDavInterceptor)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()
+
+    /** No WebDAV credentials: third-party module/source endpoints use this transport. */
+    val transportClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { newBaseClient() }
+
+    /** Shared application client; preserves Laya's existing WebDAV auth interceptor. */
+    val client: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        transportClient.newBuilder().addInterceptor(webDavInterceptor).build()
+    }
 }

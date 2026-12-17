@@ -1,5 +1,7 @@
 package com.music.laya.data.canvas
 
+import android.webkit.HttpAuthHandler
+import com.music.laya.proxy.AppProxyWebView
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
@@ -56,6 +58,10 @@ internal object AndroidSpotifyHarvest {
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun harvestViaWebView(context: Context, cookie: String): SpotifyToken.Harvested? {
+        if (!AppProxyWebView.prepare(context)) {
+            Log.w(TAG, "app-local proxy is unavailable; skipping Spotify token harvest")
+            return null
+        }
         val deferred = CompletableDeferred<SpotifyToken.Harvested?>()
 
         val cookieManager = CookieManager.getInstance().apply {
@@ -87,6 +93,15 @@ internal object AndroidSpotifyHarvest {
                 }
 
                 webViewClient = object : WebViewClient() {
+                    override fun onReceivedHttpAuthRequest(
+                        view: WebView?,
+                        handler: HttpAuthHandler?,
+                        host: String?,
+                        realm: String?,
+                    ) {
+                        AppProxyWebView.handleHttpAuth(handler, host, realm)
+                    }
+
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
                         view.evaluateJavascript(hookScript, null)

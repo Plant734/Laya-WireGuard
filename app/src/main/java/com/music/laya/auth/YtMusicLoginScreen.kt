@@ -1,5 +1,10 @@
 package com.music.laya.auth
 
+import com.music.laya.proxy.AppProxyWebView
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import android.webkit.HttpAuthHandler
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -85,6 +90,15 @@ fun YtMusicLoginScreen(
         else captureFrom(view, currentOnCaptured, currentOnUnavailable)
     }
 
+    val proxyContext = LocalContext.current
+    val proxyReady by produceState<Boolean?>(initialValue = null, key1 = proxyContext) {
+        value = AppProxyWebView.prepare(proxyContext)
+    }
+    if (proxyReady != true) {
+        Text(if (proxyReady == null) "프록시 연결을 준비하는 중..." else "프록시를 사용할 수 없습니다. 설정을 확인하고 Laya를 다시 시작하세요.")
+        return
+    }
+
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
@@ -102,6 +116,15 @@ fun YtMusicLoginScreen(
                 configureWebView(this)
 
                 webViewClient = object : WebViewClient() {
+                    override fun onReceivedHttpAuthRequest(
+                        view: WebView?,
+                        handler: HttpAuthHandler?,
+                        host: String?,
+                        realm: String?,
+                    ) {
+                        AppProxyWebView.handleHttpAuth(handler, host, realm)
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         // Reaching the Music origin only enables confirmation.
                         // A multi-channel login can still be waiting for the

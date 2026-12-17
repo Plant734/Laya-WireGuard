@@ -1,10 +1,12 @@
 package com.my.kizzy.gateway
 
+import com.music.laya.data.Http
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.websocket.WebSockets
 
 internal actual fun gatewayHttpClient(): HttpClient = HttpClient(OkHttp) {
+    engine { preconfigured = Http.client }
     install(WebSockets)
 }
 

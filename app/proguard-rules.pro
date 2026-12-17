@@ -71,3 +71,8 @@
 -dontwarn org.conscrypt.**
 -dontwarn com.android.org.conscrypt.**
 -dontwarn io.github.muntashirakon.adb.**
+
+
+# App-local WireGuard JNI bridge. Keep stable JNI entry points and parser exception.
+-keep class app.morphe.extension.shared.wireguard.NativeTunnel { *; }
+-keep class app.morphe.extension.shared.wireguard.NativeTunnel$InvalidProfileException { *; }

@@ -197,6 +197,7 @@ object AndroidSettingsHost : SettingsHost {
     override val appIconRow: (@Composable () -> Unit) = { AppIconPicker() }
     override val lockScreenRow: (@Composable () -> Unit) = { LockScreenPlayerRow() }
     override val supportedLinksRow: (@Composable () -> Unit) = { SupportedLinksRow() }
+    override val appLocalProxyRow: (@Composable () -> Unit) = { AppLocalProxyRow() }
 
     @Composable
     override fun versionName(): String {
@@ -645,4 +646,27 @@ private fun AppIconPicker() {
             modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
         )
     }
+}
+
+
+@Composable
+private fun AppLocalProxyRow() {
+    val context = LocalContext.current
+    val selected = com.music.laya.proxy.AppProxyStore.read(context)
+    val profileReady = com.music.laya.proxy.WireGuardProfileStore.hasProfile(context)
+    val subtitle = when {
+        selected.kind == com.music.laya.data.AppProxyKind.DIRECT -> "사용 안 함 · 일반 네트워크 연결"
+        profileReady -> "WireGuard 설정 파일 저장됨 · 앱 트래픽만 터널링"
+        else -> "설정 파일 필요 · 가져온 뒤 앱을 다시 시작"
+    }
+    SettingsRow(
+        icon = Icons.Rounded.Lock,
+        title = "앱 전용 프록시",
+        subtitle = subtitle,
+        onClick = {
+            context.startActivity(
+                android.content.Intent(context, com.music.laya.proxy.AppProxySettingsActivity::class.java),
+            )
+        },
+    )
 }

@@ -1893,6 +1893,10 @@ fun SettingsScreen(
                 val lockScreenTitle = stringResource(Res.string.lock_screen_player)
                 row(lockScreenTitle, "lock screen", "lockscreen", "lyrics", "keyguard", "album art") { lockScreenRow() }
             }
+            host.appLocalProxyRow?.let { proxyRow ->
+                val proxyTitle = "앱 전용 프록시"
+                row(proxyTitle, "wireguard", "proxy", "tunnel", "network") { proxyRow() }
+            }
             host.appIconRow?.let { appIconRow ->
                 val appIconTitle = stringResource(Res.string.app_icon)
                 row(appIconTitle, "icon", "launcher", "logo") { appIconRow() }

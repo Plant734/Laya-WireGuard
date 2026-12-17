@@ -1,0 +1,20 @@
+{
+  "upstream": "impin2rex/Laya",
+  "tag": "v1.9.9",
+  "commit": "707ad0656c67db90da257502eba931502795413d",
+  "build_executed": false,
+  "added_native_abis": [
+    "arm64-v8a",
+    "x86_64"
+  ],
+  "integrated": [
+    "app-local userspace WireGuard JNI engine",
+    "AES-256-GCM AndroidKeyStore profile storage",
+    "process-frozen authenticated HTTP CONNECT proxy",
+    "shared OkHttp / Media3 / Ktor routing",
+    "Coil and QuickJS source transport routing",
+    "Google / Spotify / Discord / Tidal-Qobuz / Spotify-harvest WebView proxy gating",
+    "Settings editor and process relaunch helper",
+    "manual GitHub Actions build workflow"
+  ]
+}

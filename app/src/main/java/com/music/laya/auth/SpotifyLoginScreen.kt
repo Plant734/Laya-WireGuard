@@ -1,5 +1,10 @@
 package com.music.laya.auth
 
+import com.music.laya.proxy.AppProxyWebView
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import android.webkit.HttpAuthHandler
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.view.View
@@ -128,6 +133,15 @@ fun SpotifyLoginScreen(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
 
+    val proxyContext = LocalContext.current
+    val proxyReady by produceState<Boolean?>(initialValue = null, key1 = proxyContext) {
+        value = AppProxyWebView.prepare(proxyContext)
+    }
+    if (proxyReady != true) {
+        Text(if (proxyReady == null) "프록시 연결을 준비하는 중..." else "프록시를 사용할 수 없습니다. 설정을 확인하고 Laya를 다시 시작하세요.")
+        return
+    }
+
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
@@ -155,6 +169,15 @@ fun SpotifyLoginScreen(
                 webViewClient = object : WebViewClient() {
                     // Spotify's own pages and the identity providers its sign-in
                     // hands off to; anything else is not part of logging in.
+                    override fun onReceivedHttpAuthRequest(
+                        view: WebView?,
+                        handler: HttpAuthHandler?,
+                        host: String?,
+                        realm: String?,
+                    ) {
+                        AppProxyWebView.handleHttpAuth(handler, host, realm)
+                    }
+
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: WebResourceRequest,

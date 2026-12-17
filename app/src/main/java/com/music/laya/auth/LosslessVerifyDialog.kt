@@ -1,5 +1,8 @@
 package com.music.laya.auth
 
+import com.music.laya.proxy.AppProxyWebView
+import androidx.compose.runtime.produceState
+import android.webkit.HttpAuthHandler
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.ViewGroup
@@ -47,6 +50,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun LosslessVerifyDialog(provider: LosslessProvider, onDone: () -> Unit) {
     val context = LocalContext.current
+    val proxyReady by produceState<Boolean?>(initialValue = null, key1 = context) {
+        value = AppProxyWebView.prepare(context)
+    }
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf<String?>(null) }
     var finishing by remember { mutableStateOf(false) }
@@ -94,6 +100,10 @@ fun LosslessVerifyDialog(provider: LosslessProvider, onDone: () -> Unit) {
                 val current = url
                 if (current == null || finishing) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else if (proxyReady != true) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(if (proxyReady == null) "프록시 연결을 준비하는 중..." else "프록시를 사용할 수 없습니다. 설정을 확인하고 Laya를 다시 시작하세요.")
+                    }
                 } else {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -118,6 +128,15 @@ fun LosslessVerifyDialog(provider: LosslessProvider, onDone: () -> Unit) {
                                     "MornyeGrant",
                                 )
                                 webViewClient = object : WebViewClient() {
+                    override fun onReceivedHttpAuthRequest(
+                        view: WebView?,
+                        handler: HttpAuthHandler?,
+                        host: String?,
+                        realm: String?,
+                    ) {
+                        AppProxyWebView.handleHttpAuth(handler, host, realm)
+                    }
+
                                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                                         intercept(request.url.toString())
 
