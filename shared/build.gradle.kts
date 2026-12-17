@@ -44,7 +44,7 @@ kotlin {
                 // The network stack the lyrics providers and the YouTube Music
                 // client run on, at the phone's versions — both applications
                 // now call the same code, so they resolve the same libraries.
-                api("io.ktor:ktor-client-okhttp:3.5.2")
+                api("io.ktor:ktor-client-okhttp:3.6.0")
                 api("org.jsoup:jsoup:1.22.2")
                 // NewPipe is the fallback resolver; compile-only because the phone ships a trimmed jar of it.
                 compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
@@ -55,23 +55,23 @@ kotlin {
 
         commonMain.dependencies {
             // Models in this module intentionally have no Android or Compose dependency.
-            api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-            api("io.ktor:ktor-client-core:3.5.2")
-            api("io.ktor:ktor-client-websockets:3.5.2")
-            api("io.ktor:ktor-client-content-negotiation:3.5.2")
-            api("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
+            api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            api("io.ktor:ktor-client-core:3.6.0")
+            api("io.ktor:ktor-client-websockets:3.6.0")
+            api("io.ktor:ktor-client-content-negotiation:3.6.0")
+            api("io.ktor:ktor-serialization-kotlinx-json:3.6.0")
             api("com.fleeksoft.ksoup:ksoup:0.2.6")
             api("com.squareup.okio:okio:3.17.0")
             // Settings storage: SharedPreferences on Android, NSUserDefaults on iOS.
             api("com.russhwolf:multiplatform-settings:1.3.0")
             // YouTube stream resolution: InnerTubeX's client catalog and cipher tiers.
-            api("com.github.MetrolistGroup.innertubex:innertubex:v0.7.0")
+            api("com.github.MetrolistGroup.innertubex:innertubex:v0.11.8")
             // Common locks/atomics; the version coroutines already pulls in.
             implementation("org.jetbrains.kotlinx:atomicfu:0.26.0")
         }
         iosMain.dependencies {
-            implementation("io.ktor:ktor-client-darwin:3.5.2")
+            implementation("io.ktor:ktor-client-darwin:3.6.0")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -88,7 +88,7 @@ android {
     // lintVital (run on every release build) prints Kotlin-metadata errors: AGP 8.10 lint embeds Kotlin 2.1. Full `lint` still runs on demand.
     lint { checkReleaseBuilds = false }
     namespace = "com.music.laya.shared"
-    compileSdk = 36
+    compileSdk = 37
 }
 // The User-Agent the Tidal/Qobuz broker calls send, from LOSSLESS_USER_AGENT (local.properties,
 // then the environment — CI passes the GitHub repository variable). Unset keeps the pinned default.
