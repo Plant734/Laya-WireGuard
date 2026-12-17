@@ -15,6 +15,11 @@ permissions:
 env:
   WG_SOURCE_COMMIT: d03b7439f517eeed13d12edc1f922ee0e640cd13
   ANDROID_NDK_VERSION: 28.2.13676358
+  # The HiRes-Nightly service is configured separately from the open-source app source.
+  # Store the endpoint and token as repository Actions secrets; the User-Agent is a variable.
+  NIGHTLY_URL: ${{ secrets.NIGHTLY_URL }}
+  NIGHTLY_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
+  NIGHTLY_UA: ${{ vars.NIGHTLY_UA }}
 
 defaults:
   run:
@@ -79,6 +84,19 @@ jobs:
           mkdir -p app/src/main/assets/wireguard/licenses
           cp wireguard-source/LICENSE wireguard-source/NOTICE app/src/main/assets/wireguard/licenses/
           cp -a wireguard-source/native/wireguard/licenses/. app/src/main/assets/wireguard/licenses/
+
+      - name: Check optional HiRes-Nightly build configuration
+        run: |
+          if [[ -z "${NIGHTLY_URL}" ]]; then
+            echo "::warning::NIGHTLY_URL is not configured; HiRes-Nightly will not appear in Sources."
+          elif [[ -z "${NIGHTLY_TOKEN}" ]]; then
+            echo "::warning::NIGHTLY_URL is set but NIGHTLY_TOKEN is missing; HiRes-Nightly may not authenticate."
+          else
+            echo "HiRes-Nightly endpoint and token are configured."
+          fi
+          if [[ -z "${NIGHTLY_UA}" ]]; then
+            echo "::notice::NIGHTLY_UA is empty; the app's default addon User-Agent will be used."
+          fi
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
