@@ -392,7 +392,7 @@
     <string name="hide_song_status">곡 상태 숨기기</string>
     <string name="show_queue_history">대기열 재생 기록 표시</string>
     <string name="show_queue_history_subtitle">현재 재생 중인 곡 위에 이전 재생 곡을 최대 25개 표시합니다</string>
-    <string name="hide_song_status_subtitle">메인 플레이어의 '재생 출처' 또는 '재생한 사람' 문구를 숨깁니다</string>
+    <string name="hide_song_status_subtitle">메인 플레이어의 ‘재생 출처’ 또는 ‘재생한 사람’ 문구를 숨깁니다</string>
     <string name="off">끄기</string>
     <string name="low">낮음</string>
     <string name="medium">보통</string>
@@ -843,7 +843,7 @@
     <string name="webdav_disconnect">연결 해제</string>
     <string name="webdav_test_failed">연결할 수 없습니다: %1$s</string>
     <string name="upload_to_webdav">WebDAV로 업로드</string>
-    <string name="webdav_conflict_title">서버에 이미 '%1$s' 파일이 있습니다</string>
+    <string name="webdav_conflict_title">서버에 이미 “%1$s” 파일이 있습니다</string>
     <string name="webdav_conflict_message">덮어쓰거나 두 파일을 모두 보관할까요?</string>
     <string name="webdav_overwrite">덮어쓰기</string>
     <string name="webdav_keep_both">둘 다 보관</string>
@@ -1128,8 +1128,8 @@
     <string name="spotify_import_none">YouTube Music에서 일치하는 곡을 찾지 못했습니다.</string>
     <string name="spotify_import_failed">재생목록을 가져오지 못했습니다: %1$s</string>
     <string name="spotify_import_button">가져오기</string>
-    <string name="spotify_import_local_fallback">YouTube Music에 만들 수 없어 '%1$s'을(를) 이 기기에 저장했습니다.</string>
-    <string name="spotify_import_done">'%1$s'을(를) 가져왔습니다</string>
+    <string name="spotify_import_local_fallback">YouTube Music에 만들 수 없어 “%1$s”을(를) 이 기기에 저장했습니다.</string>
+    <string name="spotify_import_done">“%1$s”을(를) 가져왔습니다</string>
     <string name="spotify_import_unmatched">%1$d곡을 찾지 못했습니다</string>
     <string name="local_playlist_subtitle">%1$d곡 · 이 기기</string>
     <string name="spotify_import_empty_playlist">재생목록에 곡이 없습니다</string>
@@ -1261,7 +1261,7 @@
     <string name="saved_to_spotify_account">Spotify 계정에 저장했습니다</string>
     <string name="cover_photo">커버 사진</string>
     <string name="add_photo">사진 추가</string>
-    <string name="spotify_playlist_created">Spotify에 '%1$s' 재생목록을 만들었습니다</string>
+    <string name="spotify_playlist_created">Spotify에 “%1$s” 재생목록을 만들었습니다</string>
     <string name="spotify_playlist_failed">Spotify 재생목록을 만들지 못했습니다</string>
     <string name="spotify_cover_failed">재생목록은 만들었지만 Spotify에서 사진을 적용하지 못했습니다</string>
     <string name="crop_photo">사진 자르기</string>
