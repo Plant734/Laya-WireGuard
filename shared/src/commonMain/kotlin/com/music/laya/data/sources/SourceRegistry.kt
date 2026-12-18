@@ -174,7 +174,7 @@ object SourceRegistry {
         val custom = reorderable.filter { it.kind.isUserAdded && it.id != NIGHTLY_ID }
         val lossless = reorderable.filter { it.kind.isLossless }
         val nightly = reorderable.filter { it.id == NIGHTLY_ID }
-        custom + lossless + nightly + mapped.filterNot { it.isReorderable }
+        return custom + lossless + nightly + mapped.filterNot { it.isReorderable }
     }
 
     /**
