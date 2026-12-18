@@ -68,7 +68,7 @@ class SourcesTest {
         assertEquals(
             listOf(tidal.id, addon.id, nightly.id, qobuz.id, jio.id, youtube.id),
             SourceRegistry.priorityOrder(
-                listOf(qobuz, addon, jio, nightly, tidal, youtube),
+                listOf(tidal, addon, jio, nightly, qobuz, youtube),
             ).map(SourceConfig::id),
         )
     }
