@@ -47,9 +47,9 @@ data class SourceConfig(
     val userAgent: String = "",
     val apiKey: String = "",
 ) {
-    /** A user-added source the user may reorder; the build-seeded Nightly addon has a fixed place. */
+    /** A source whose place in the playback priority list is chosen by the user. */
     val isReorderable: Boolean
-        get() = kind.isUserAdded && id != SourceRegistry.NIGHTLY_ID
+        get() = kind.isUserAdded || kind.isLossless
 
     /** Whether this source is shut out right now because it needs an output that isn't connected. */
     val awaitsLosslessOutput: Boolean
@@ -162,16 +162,19 @@ object SourceRegistry {
                 }
             }
 
-        // Migration: ensure Qobuz is stored before Tidal so playback tries it first.
-        val tidalIdx = mapped.indexOfFirst { it.kind == SourceKind.TIDAL }
-        val qobuzIdx = mapped.indexOfFirst { it.kind == SourceKind.QOBUZ }
-        return if (tidalIdx >= 0 && qobuzIdx > tidalIdx) {
-            mapped.toMutableList().also {
-                it.add(tidalIdx, it.removeAt(qobuzIdx))
-            }
-        } else {
-            mapped
-        }
+        // Older builds stored built-ins separately from user-added addons.
+        // Bring every user-orderable source into one contiguous prefix once,
+        // preserving the order the old Sources screen displayed: custom
+        // addons, Qobuz/Tidal, then HiRes-Nightly. Once the prefix exists,
+        // its order belongs to the user and must never be rewritten on launch.
+        val reorderable = mapped.filter { it.isReorderable }
+        val alreadyAtFront = mapped.take(reorderable.size).all { it.isReorderable }
+        if (reorderable.isEmpty() || alreadyAtFront) return mapped
+
+        val custom = reorderable.filter { it.kind.isUserAdded && it.id != NIGHTLY_ID }
+        val lossless = reorderable.filter { it.kind.isLossless }
+        val nightly = reorderable.filter { it.id == NIGHTLY_ID }
+        return custom + lossless + nightly + mapped.filterNot { it.isReorderable }
     }
 
     /**
@@ -193,7 +196,8 @@ object SourceRegistry {
     }
 
     /**
-     * The enabled sources, module first and YouTube last, however they're stored.
+     * Enabled sources in the user's chosen priority order, followed by the
+     * fixed-rank sources (JioSaavn and YouTube).
      *
      * The user's standing choice and nothing else. Both playback and downloads
      * start here, so disabling JioSaavn or an addon excludes it from both. A
@@ -201,13 +205,22 @@ object SourceRegistry {
      * apply no connection-quality ceiling — see [SourceResolver.forDownload].
      */
     fun active(): List<MusicSource> =
-        enabledConfigs(configs.value)
-            // Not in the walk at all while it would be refused anyway: an addon
-            // that asked for a lossless output costs nothing — not even a timed
-            // out search — while there isn't one. See [SourceConfig.checkValidLossless].
-            .filterNot { it.awaitsLosslessOutput }
-            .sortedBy { it.kind.rank }
-            .mapNotNull { instances[it.id] }
+        priorityOrder(
+            enabledConfigs(configs.value)
+                // Not in the walk at all while it would be refused anyway: an addon
+                // that asked for a lossless output costs nothing — not even a timed
+                // out search — while there isn't one. See [SourceConfig.checkValidLossless].
+                .filterNot { it.awaitsLosslessOutput },
+        ).mapNotNull { instances[it.id] }
+
+    /**
+     * The user-ordered sources come first in exactly the order stored in the
+     * config list. Sources without a user-controlled priority keep their fixed
+     * kind rank (JioSaavn, then YouTube). Shared by playback and unit tests.
+     */
+    fun priorityOrder(configs: List<SourceConfig>): List<SourceConfig> =
+        configs.filter { it.isReorderable } +
+            configs.filterNot { it.isReorderable }.sortedBy { it.kind.rank }
 
     /** What Search's Addons tab asks: the enabled addons and lossless sources (Tidal, Qobuz). */
     fun activeForAddonSearch(): List<MusicSource> =
@@ -286,7 +299,16 @@ object SourceRegistry {
 
     // ── Editing ─────────────────────────────────────────────────────────
 
-    fun add(config: SourceConfig) = publish(configs.value + config.tidied())
+    fun add(config: SourceConfig) {
+        val tidied = config.tidied()
+        val current = configs.value
+        val insertion = if (tidied.isReorderable) {
+            current.indexOfFirst { !it.isReorderable }.takeIf { it >= 0 } ?: current.size
+        } else {
+            current.size
+        }
+        publish(current.toMutableList().apply { add(insertion, tidied) })
+    }
 
     fun update(config: SourceConfig) =
         config.tidied().let { tidied ->
@@ -330,20 +352,16 @@ object SourceRegistry {
     }
 
     /**
-     * Puts the addons in [orderedIds], which is the order they will be asked in.
+     * Puts every user-orderable source in [orderedIds] into the order they are
+     * tried. This includes user-added addons, Qobuz, Tidal and HiRes-Nightly.
      *
-     * The stored list *is* the priority order and needs no rank field to carry
-     * it: [active] sorts by [SourceKind.ordinal] and Kotlin's sort is stable,
-     * so two sources of the same kind keep the order they are held in here.
-     * Writing a rank alongside would be a second source of truth for a fact the
-     * list already states, and the two would drift the first time one was
-     * written without the other.
+     * The stored list is the priority order; no separate rank field is needed.
+     * [active] reads this prefix directly, while fixed sources retain their
+     * [SourceKind.rank] ordering.
      *
-     * Ids that name nothing are dropped and addons the caller forgot to mention
-     * are appended, so a list that has moved on since the drag started — an
-     * addon removed on another screen, say — reorders what it can rather than
-     * deleting the rest. Everything that is not an addon keeps its place, since
-     * its rank is decided by its kind and is not the user's to set.
+     * Unknown ids are dropped and omitted sources are appended, so a list that
+     * changed while a drag was in progress can be reordered without deleting
+     * sources that were not part of that gesture.
      */
     fun reorderAddons(orderedIds: List<String>) {
         val addons = configs.value.filter { it.isReorderable }
@@ -531,25 +549,39 @@ object SourceRegistry {
      * Inserts or updates the build-time stream addon in [configs].
      *
      * When [url] is blank, [configs] is returned unchanged — the addon is not
-     * seeded and any existing entry with [CUSTOM_STREAM_ID] is left as-is so a
-     * user who explicitly kept it enabled can still use it. When [url] is set
-     * and no matching entry exists, one is prepended so it is asked before any
-     * user-added addon. When one already exists, only its [SourceConfig.baseUrl]
-     * is updated, leaving the user's enabled/label changes intact.
+     * seeded and any existing entry is left as-is so a user who explicitly kept
+     * it enabled can still use it. When [url] is set and no matching entry exists,
+     * it is inserted at the end of the user-orderable prefix. An existing entry
+     * is updated in place, preserving its enabled state, label and priority.
      */
     private fun seedNightly(configs: List<SourceConfig>, url: String, token: String = "", userAgent: String = ""): List<SourceConfig> {
         if (url.isBlank()) return configs
         val normalizedUrl = AddonClient.normalizeBase(url)
         val existing = configs.indexOfFirst { it.id == NIGHTLY_ID }
-        return if (existing < 0) {
-            configs + SourceConfig(id = NIGHTLY_ID, kind = SourceKind.ADDON, label = NIGHTLY_LABEL, enabled = false, baseUrl = normalizedUrl, apiKey = token, userAgent = userAgent)
-        } else {
-            configs.toMutableList().also {
-                val updated = it[existing].copy(label = it[existing].label.ifBlank { NIGHTLY_LABEL }, baseUrl = normalizedUrl, apiKey = token, userAgent = userAgent)
-                it.removeAt(existing)
-                it.add(updated)
+        if (existing >= 0) {
+            // Update the build-provided credentials in place. Moving this row
+            // on every launch would overwrite a user's saved priority.
+            return configs.toMutableList().also {
+                it[existing] = it[existing].copy(
+                    label = it[existing].label.ifBlank { NIGHTLY_LABEL },
+                    baseUrl = normalizedUrl,
+                    apiKey = token,
+                    userAgent = userAgent,
+                )
             }
         }
+
+        val nightly = SourceConfig(
+            id = NIGHTLY_ID,
+            kind = SourceKind.ADDON,
+            label = NIGHTLY_LABEL,
+            enabled = false,
+            baseUrl = normalizedUrl,
+            apiKey = token,
+            userAgent = userAgent,
+        )
+        val insertion = configs.indexOfFirst { !it.isReorderable }.takeIf { it >= 0 } ?: configs.size
+        return configs.toMutableList().apply { add(insertion, nightly) }
     }
 
     private const val PREFIX = "src:"

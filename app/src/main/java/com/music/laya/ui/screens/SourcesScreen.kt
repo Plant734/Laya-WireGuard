@@ -232,23 +232,11 @@ fun SourcesScreen(
                 }
             },
         ) {
-            // The addons are split out from the rest because they are the only
-            // rows whose order is the *user's*. Everything else ranks by kind,
-            // which is fixed in [SourceKind] and not something a drag should be
-            // able to argue with — a gesture that let JioSaavn be dragged above
-            // an addon would be offering a choice the resolver does not
-            // actually honour.
-            //
-            // They are still one continuously numbered list. The numbers say
-            // what order the sources are tried in, and restarting the count
-            // under a second heading would break the one thing this screen is
-            // for.
+            // All sources whose priority is user-controlled share one
+            // draggable list: custom addons, Qobuz, Tidal and HiRes-Nightly.
+            // JioSaavn and YouTube keep their fixed positions below it.
             val addons = configs.filter { it.isReorderable }
-            val nightly = configs.firstOrNull { it.id == SourceRegistry.NIGHTLY_ID }
-            val lossless = configs.filter { it.kind.isLossless }
-                .sortedWith(compareBy({ it.kind.rank }, { if (it.kind == SourceKind.QOBUZ) 0 else 1 }))
-            val rest = configs.filter { !it.kind.isUserAdded && !it.kind.isLossless }.sortedBy { it.kind.rank }
-            val fixed = lossless + listOfNotNull(nightly) + rest
+            val fixed = configs.filterNot { it.isReorderable }.sortedBy { it.kind.rank }
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =
                 { position, config, handle ->
@@ -313,9 +301,8 @@ fun SourcesScreen(
                 row = row,
             )
 
-            // No leading divider when addons came first: each of those wrappers
-            // ends with one, which is what makes them all the same height for
-            // the drag to measure against.
+            // No leading divider before the draggable priority group: each row
+            // wrapper ends with one, which makes all drag targets the same height.
             fixed.forEachIndexed { index, config ->
                 if (index > 0) RowDivider()
                 row(addons.size + index + 1, config, null)
