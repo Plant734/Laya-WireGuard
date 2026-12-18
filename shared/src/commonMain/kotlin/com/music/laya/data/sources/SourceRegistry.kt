@@ -196,7 +196,8 @@ object SourceRegistry {
     }
 
     /**
-     * The enabled sources, module first and YouTube last, however they're stored.
+     * Enabled sources in the user's chosen priority order, followed by the
+     * fixed-rank sources (JioSaavn and YouTube).
      *
      * The user's standing choice and nothing else. Both playback and downloads
      * start here, so disabling JioSaavn or an addon excludes it from both. A
