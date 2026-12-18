@@ -97,6 +97,29 @@ class SourcesTest {
         )
     }
 
+
+    @Test
+    fun `a saved built-in priority order survives the next init`() {
+        val tidal = SourceConfig(kind = SourceKind.TIDAL)
+        val custom = SourceConfig(kind = SourceKind.ADDON, label = "Custom")
+        val nightly = SourceConfig(
+            id = SourceRegistry.NIGHTLY_ID,
+            kind = SourceKind.ADDON,
+            label = "HiRes-Nightly",
+        )
+        val qobuz = SourceConfig(kind = SourceKind.QOBUZ)
+        val jio = SourceConfig(kind = SourceKind.JIOSAAVN)
+        val youtube = SourceConfig(kind = SourceKind.YOUTUBE)
+        val savedOrder = listOf(tidal, custom, nightly, qobuz, jio, youtube)
+
+        val initialized = SourceRegistry.sourcesForInit(
+            savedOrder,
+            forceJioSaavnOff = false,
+        )
+
+        assertEquals(savedOrder.map(SourceConfig::id), initialized.map(SourceConfig::id))
+    }
+
     // ---- Track identity -----------------------------------------------------
 
     @Test
