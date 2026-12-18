@@ -548,11 +548,10 @@ object SourceRegistry {
      * Inserts or updates the build-time stream addon in [configs].
      *
      * When [url] is blank, [configs] is returned unchanged — the addon is not
-     * seeded and any existing entry with [CUSTOM_STREAM_ID] is left as-is so a
-     * user who explicitly kept it enabled can still use it. When [url] is set
-     * and no matching entry exists, one is prepended so it is asked before any
-     * user-added addon. When one already exists, only its [SourceConfig.baseUrl]
-     * is updated, leaving the user's enabled/label changes intact.
+     * seeded and any existing entry is left as-is so a user who explicitly kept
+     * it enabled can still use it. When [url] is set and no matching entry exists,
+     * it is inserted at the end of the user-orderable prefix. An existing entry
+     * is updated in place, preserving its enabled state, label and priority.
      */
     private fun seedNightly(configs: List<SourceConfig>, url: String, token: String = "", userAgent: String = ""): List<SourceConfig> {
         if (url.isBlank()) return configs
