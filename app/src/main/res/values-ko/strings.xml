@@ -948,7 +948,7 @@
     <string name="listen_together_custom_server_saved">사용자 지정 서버를 저장했습니다</string>
     <string name="listen_together_create">파티 만들기</string>
     <string name="listen_together_create_subtitle">친구와 공유할 코드 받기</string>
-    <string name="listen_together_create_footer">6자리 코드가 발급돼요. 코드가 있으면 누구나 참여할 수 있으며, 내 기기를 포함해 최대 5대까지 가능해요.</string>
+    <string name="listen_together_create_footer">6자리 코드가 발급됩니다. 코드를 가진 사람은 본인 기기를 포함해 최대 %1$d대의 기기로 참여할 수 있습니다.</string>
     <string name="listen_together_profile">파티 프로필</string>
     <string name="listen_together_nickname_hint">이 파티에서 사용할 닉네임</string>
     <string name="listen_together_party_size">파티 인원</string>
