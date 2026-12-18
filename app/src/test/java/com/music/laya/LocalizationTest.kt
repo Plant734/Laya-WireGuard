@@ -20,6 +20,14 @@ class LocalizationTest {
     }
 
     @Test
+    fun supportedLanguages_containsKorean() {
+        val koLanguage = SUPPORTED_LANGUAGES.firstOrNull { it.tag == "ko" }
+        assertNotNull("Korean must be in SUPPORTED_LANGUAGES", koLanguage)
+        assertEquals(R.string.korean, koLanguage?.nameRes)
+        assertEquals(R.string.korean, languageDisplayNameRes("ko"))
+    }
+
+    @Test
     fun localesConfig_matchesSupportedLanguages() {
         val projectRoot = File(".").canonicalFile
         val resDir = if (File(projectRoot, "app/src/main/res").exists()) {
