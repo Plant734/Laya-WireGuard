@@ -236,7 +236,6 @@ fun SourcesScreen(
             // draggable list: custom addons, Qobuz, Tidal and HiRes-Nightly.
             // JioSaavn and YouTube keep their fixed positions below it.
             val addons = configs.filter { it.isReorderable }
-            val lossless = configs.filter { it.kind.isLossless }
             val fixed = configs.filterNot { it.isReorderable }.sortedBy { it.kind.rank }
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =
@@ -302,9 +301,8 @@ fun SourcesScreen(
                 row = row,
             )
 
-            // No leading divider when addons came first: each of those wrappers
-            // ends with one, which is what makes them all the same height for
-            // the drag to measure against.
+            // No leading divider before the draggable priority group: each row
+            // wrapper ends with one, which makes all drag targets the same height.
             fixed.forEachIndexed { index, config ->
                 if (index > 0) RowDivider()
                 row(addons.size + index + 1, config, null)
