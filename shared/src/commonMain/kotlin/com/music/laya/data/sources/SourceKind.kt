@@ -3,13 +3,13 @@ package com.music.laya.data.sources
 /**
  * The kinds of source this build knows how to talk to.
  *
- * Fixed and small on purpose. **[rank] is the order sources are tried** — see
- * `SourceRegistry.active()`, which sorts on it — so the sources a user added
- * come first, then the legacy built-in module kind, then JioSaavn, then
- * YouTube Music. Adding a source means adding a [MusicSource]
- * implementation and an entry here, which is the point — every protocol the
- * app speaks is one someone can read in this repo, and a source can't teach
- * the app a new way to behave after it ships.
+ * Fixed and small on purpose. User-orderable sources — addons, Qobuz and
+ * Tidal — follow the order saved in the source list. **[rank] only orders the
+ * fixed sources** such as JioSaavn and YouTube Music; see
+ * `SourceRegistry.priorityOrder()`. Adding a source means adding a
+ * [MusicSource] implementation and an entry here, which is the point — every
+ * protocol the app speaks is one someone can read in this repo, and a source
+ * can't teach the app a new way to behave after it ships.
  *
  * What varies per *instance* — which index, whose module — is [SourceConfig].
  */
@@ -42,16 +42,10 @@ enum class SourceKind(
      */
     val worthPrefetching: Boolean = false,
     /**
-     * Where this kind sits in the walk, low first.
-     *
-     * Separate from [ordinal] because two kinds share a position: an addon and
-     * a module index are both sources the user added on purpose, and which of
-     * *those* is asked first is theirs to set by dragging — see
-     * [SourceRegistry.reorderAddons][com.music.laya.data.sources.SourceRegistry.reorderAddons].
-     * Sorting on `ordinal` made that impossible to express: a stable sort would
-     * always put every addon ahead of every module index whatever order the
-     * list was in, so the drag would have moved a row on screen and changed
-     * nothing about what was actually asked first.
+     * Order among fixed sources, low first. User-orderable sources do not
+     * use this rank to order against each other: their saved list order is
+     * authoritative — see
+     * [SourceRegistry.priorityOrder][com.music.laya.data.sources.SourceRegistry.priorityOrder].
      */
     val rank: Int,
 ) {
