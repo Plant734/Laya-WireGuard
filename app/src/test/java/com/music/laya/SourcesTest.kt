@@ -43,6 +43,60 @@ class SourcesTest {
         const val RACE_ARTIST = "Atif Aslam"
     }
 
+
+    @Test
+    fun `Qobuz Tidal and HiRes Nightly share the user priority order`() {
+        val addon = SourceConfig(kind = SourceKind.ADDON, label = "Custom")
+        val qobuz = SourceConfig(kind = SourceKind.QOBUZ)
+        val tidal = SourceConfig(kind = SourceKind.TIDAL)
+        val nightly = SourceConfig(
+            id = SourceRegistry.NIGHTLY_ID,
+            kind = SourceKind.ADDON,
+            label = "HiRes-Nightly",
+        )
+        val jio = SourceConfig(kind = SourceKind.JIOSAAVN)
+        val youtube = SourceConfig(kind = SourceKind.YOUTUBE)
+
+        assertTrue(addon.isReorderable)
+        assertTrue(qobuz.isReorderable)
+        assertTrue(tidal.isReorderable)
+        assertTrue(nightly.isReorderable)
+        assertFalse(jio.isReorderable)
+        assertFalse(youtube.isReorderable)
+
+        // The source list is the priority order; fixed sources stay afterward.
+        assertEquals(
+            listOf(tidal.id, addon.id, nightly.id, qobuz.id, jio.id, youtube.id),
+            SourceRegistry.priorityOrder(
+                listOf(qobuz, addon, jio, nightly, tidal, youtube),
+            ).map(SourceConfig::id),
+        )
+    }
+
+    @Test
+    fun `first init migrates legacy built-ins into the old visible priority order`() {
+        val custom = SourceConfig(kind = SourceKind.ADDON, label = "Custom")
+        val qobuz = SourceConfig(kind = SourceKind.QOBUZ)
+        val tidal = SourceConfig(kind = SourceKind.TIDAL)
+        val nightly = SourceConfig(
+            id = SourceRegistry.NIGHTLY_ID,
+            kind = SourceKind.ADDON,
+            label = "HiRes-Nightly",
+        )
+        val jio = SourceConfig(kind = SourceKind.JIOSAAVN)
+        val youtube = SourceConfig(kind = SourceKind.YOUTUBE)
+
+        val migrated = SourceRegistry.sourcesForInit(
+            listOf(qobuz, tidal, jio, youtube, nightly, custom),
+            forceJioSaavnOff = false,
+        )
+
+        assertEquals(
+            listOf(custom.id, qobuz.id, tidal.id, nightly.id, jio.id, youtube.id),
+            migrated.map(SourceConfig::id),
+        )
+    }
+
     // ---- Track identity -----------------------------------------------------
 
     @Test
