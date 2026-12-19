@@ -1112,4 +1112,6 @@
     <string name="karaoke_model_first_use">처음 사용을 위해 노래방 모델(%1$d MB)을 다운로드하는 중입니다. 준비되면 노래방이 시작됩니다.</string>
     <string name="open_supported_links">지원되는 링크 열기</string>
     <string name="open_supported_links_subtitle">YouTube Music 및 Spotify 링크를 Laya에서 엽니다</string>
+    <string name="show_update_notifications">앱 업데이트 알림</string>
+    <string name="show_update_notifications_subtitle">새로운 Laya 버전이 있으면 업데이트 알림을 표시합니다.</string>
 </resources>
