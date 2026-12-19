@@ -284,8 +284,6 @@ import com.music.laya.ui.screens.SegmentedControl
 import com.music.laya.ui.components.SearchField
 import com.music.laya.sharedui.resources.Res as SharedRes
 import com.music.laya.sharedui.resources.search_hint
-import com.music.laya.sharedui.resources.preview
-import com.music.laya.sharedui.resources.ic_preview
 import com.music.laya.sharedui.resources.search_addons_hint
 import com.music.laya.sharedui.resources.search_library_hint
 import com.music.laya.ui.components.TopBarDownloadButton
@@ -844,14 +842,18 @@ private fun LayaApp(
     var updateDialogShown by rememberSaveable { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     val updateAvailable by viewModel.updateAvailable.collectAsStateWithLifecycle()
+    val showUpdateNotifications by AppSettings.showUpdateNotifications.collectAsStateWithLifecycle()
 
     /**
      * The single gate both surfaces read, so the icon can't announce the update
      * a beat before the popup does — they're one piece of news, and staggering
      * them made the top bar look like it had caught something the app hadn't.
      */
-    val updateNotice = updateAvailable
+    val updateNotice = updateAvailable.takeIf { showUpdateNotifications }
 
+    LaunchedEffect(showUpdateNotifications) {
+        if (!showUpdateNotifications) showUpdateDialog = false
+    }
     LaunchedEffect(updateNotice) {
         if (updateNotice != null && !updateDialogShown) {
             updateDialogShown = true
@@ -1337,11 +1339,6 @@ private fun LayaApp(
             BottomTab(libraryLabel, LayaIcons.TabLibrary),
             BottomTab(searchLabel, LayaIcons.TabSearch),
         )
-    }
-    val previewLabel = org.jetbrains.compose.resources.stringResource(SharedRes.string.preview)
-    val previewIcon = org.jetbrains.compose.resources.vectorResource(SharedRes.drawable.ic_preview)
-    val previewBar = remember(tabs, previewLabel, previewIcon) {
-        com.music.laya.ui.components.PreviewInBar(tabs, BottomTab(previewLabel, previewIcon))
     }
 
     val scope = rememberCoroutineScope()
@@ -2862,12 +2859,6 @@ private fun LayaApp(
             lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },
-            onListenTogether = {
-                // The player is a sheet over the page, so it has to come down
-                // for the page to be read at all.
-                dismissPlayer()
-                navigator.pushAll(AppRoute.Settings, AppRoute.ListenTogether)
-            },
             queueActions = queueActions,
             onClearQueue = {
                 // Keep what's playing and context/autoplay; drop user-queued tracks.
@@ -3186,7 +3177,6 @@ private fun LayaApp(
                                     onLyricsSources = { navigator.push(AppRoute.LyricsSources) },
                                     onTranslationLanguage = { showTranslationLanguage = true },
                                     onSources = { navigator.push(AppRoute.Sources) },
-                                    onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                     onWearOs = { navigator.push(AppRoute.WearOs) }
                                         .takeIf { com.music.laya.wear.WatchInstaller.available(LocalContext.current) },
                                     onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
@@ -4217,9 +4207,9 @@ private fun LayaApp(
                     // and the pair folds together on scroll. See [GlassNavBar].
                     CompositionLocalProvider(LocalMiniAutoMixArtwork provides miniAutoMixArtwork) {
                     GlassNavBar(
-                        tabs = previewBar.barTabs,
-                        selectedIndex = previewBar.barIndex(selectedTab),
-                        onTabSelected = { previewBar.select(it, onTabSelected) { previewOpen = true } },
+                        tabs = tabs,
+                        selectedIndex = selectedTab,
+                        onTabSelected = onTabSelected,
                         scrollConnection = navBarScroll,
                         song = player.song,
                         isPlaying = player.isPlaying,
@@ -4283,10 +4273,10 @@ private fun LayaApp(
                         Spacer(Modifier.height(8.dp))
                     }
                     FloatingBottomBar(
-                        tabs = previewBar.barTabs,
-                        selectedIndex = previewBar.barIndex(selectedTab),
+                        tabs = tabs,
+                        selectedIndex = selectedTab,
                         hazeState = hazeState,
-                        onTabSelected = { previewBar.select(it, onTabSelected) { previewOpen = true } },
+                        onTabSelected = onTabSelected,
                     )
                 }
             }
@@ -5313,7 +5303,7 @@ private fun LayaApp(
         }
 
         // ---- Update available (once per launch; held until the welcome is done) ----
-        if (showUpdateDialog && onboardingComplete) {
+        if (showUpdateDialog && showUpdateNotifications && onboardingComplete) {
             updateNotice?.let { update ->
                 UpdateAvailableDialog(
                     version = update.version,
