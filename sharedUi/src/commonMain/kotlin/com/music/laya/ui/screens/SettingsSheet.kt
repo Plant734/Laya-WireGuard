@@ -65,7 +65,6 @@ import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Translate
@@ -187,7 +186,6 @@ fun SettingsScreen(
     onLyricsSources: (() -> Unit)? = null,
     onTranslationLanguage: (() -> Unit)? = null,
     onSources: (() -> Unit)? = null,
-    onListenTogether: (() -> Unit)? = null,
     onWearOs: (() -> Unit)? = null,
     onSpotifyCanvasAuth: (() -> Unit)? = null,
     onAppLanguage: (() -> Unit)? = null,
@@ -272,6 +270,7 @@ fun SettingsScreen(
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
     val highPerformanceMode by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
+    val showUpdateNotifications by AppSettings.showUpdateNotifications.collectAsStateWithLifecycle()
     val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
@@ -286,8 +285,8 @@ fun SettingsScreen(
 
     val replayGenres by AppSettings.replayGenres.collectAsStateWithLifecycle()
 
-    // Read here so the row can say "In a party · ABC123" rather than making
-    // somebody open the screen to find out whether they are still in one.
+    // The direct-source streaming setting below still needs the active party state
+    // to avoid fetching ahead of synchronized playback in an existing party.
     val party by host.party.collectAsStateWithLifecycle()
 
     // Filters the rows below — see [SettingsSearch]. Blank shows everything,
@@ -376,23 +375,6 @@ fun SettingsScreen(
                         subtitle = account?.email?.takeIf { it.isNotBlank() }
                             ?: stringResource(if (signedIn) Res.string.signed_in else Res.string.not_signed_in),
                         onClick = onAccountScrobbling,
-                    )
-                }
-            }
-            // Sits with the account rather than with Playback: a party is up to
-            // five signed-in people, and being signed in is the whole of what
-            // the row needs before it will do anything.
-            if (onListenTogether != null) {
-                val listenTogetherTitle = stringResource(Res.string.listen_together)
-                row(listenTogetherTitle, "jam", "party", "sync", "friends") {
-                    SettingsRow(
-                        icon = Icons.Rounded.Groups,
-                        title = listenTogetherTitle,
-                        subtitle = party.code?.let {
-                            stringResource(Res.string.listen_together_in_party, it)
-                        } ?: stringResource(Res.string.listen_together_subtitle),
-                        badge = party.memberCount.takeIf { it > 1 }?.toString(),
-                        onClick = onListenTogether,
                     )
                 }
             }
@@ -1832,6 +1814,25 @@ fun SettingsScreen(
         }
 
         SearchableSettingsGroup(search, SettingsCategory.ADVANCED, header = stringResource(Res.string.advanced_options)) {
+            val updateNotificationsTitle = stringResource(Res.string.show_update_notifications)
+            row(updateNotificationsTitle, "update", "version", "release", "notification") {
+                SettingsRow(
+                    icon = Icons.Rounded.Cached,
+                    title = updateNotificationsTitle,
+                    subtitle = stringResource(Res.string.show_update_notifications_subtitle),
+                    trailing = {
+                        Switch(
+                            checked = showUpdateNotifications,
+                            onCheckedChange = AppSettings::setShowUpdateNotifications,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                checkedBorderColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        )
+                    },
+                    onClick = { AppSettings.setShowUpdateNotifications(!showUpdateNotifications) },
+                )
+            }
             val smartAlignmentTitle = stringResource(Res.string.smart_version_alignment)
             row(smartAlignmentTitle, "alignment", "sync", "waveform", "video", "audio", "skit", "intro", available = engineOptions) {
                 SettingsRow(

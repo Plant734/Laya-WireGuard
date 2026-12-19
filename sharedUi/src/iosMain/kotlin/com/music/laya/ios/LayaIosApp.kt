@@ -1318,7 +1318,6 @@ fun LayaIosApp(engine: AudioEngine, onStatusBarLight: (Boolean) -> Unit = {}) {
                                         onOpenReplay = { replayLandingPage = ReplayStoryPage.INTRO; stack = stack + IosPage.Replay },
                                         onSources = { stack = stack + IosPage.Sources },
                                         onLyricsSources = { stack = stack + IosPage.LyricsSources },
-                                        onListenTogether = { stack = stack + IosPage.ListenTogether },
                                         onAccountScrobbling = { stack = stack + IosPage.Account },
                                         onSpotifyCanvasAuth = { stack = stack + IosPage.Account },
                                         onEditSignatureApi = { editingSignatureApi = true },
@@ -2079,10 +2078,6 @@ fun LayaIosApp(engine: AudioEngine, onStatusBarLight: (Boolean) -> Unit = {}) {
                                             }
                                         },
                                         onOpenPlaybackSource = {},
-                                        onListenTogether = {
-                                            sheetMotion.close()
-                                            if (stack.lastOrNull() !== IosPage.ListenTogether) stack = stack + IosPage.ListenTogether
-                                        },
                                         lyrics = lyrics,
                                         lyricsSource = lyricsSource,
                                         lyricsProviderStates = providerStates,
