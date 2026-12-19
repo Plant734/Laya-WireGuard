@@ -738,10 +738,9 @@ internal fun PlayerActionRow(
     videoToggle: VideoToggle? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Sized for the wider of the two capsules — the three-up one — in both
-        // states. Computed for whichever was on screen it would change as they
-        // swap, and the lyrics and queue glyphs would slide with it.
-        val widestRow = BOTTOM_ACTION_SIZE * 2 + pillWidth(3)
+        // Sized for the widest capsule — output plus the optional video switch —
+        // in both states, so the lyrics and queue glyphs do not move as it changes.
+        val widestRow = BOTTOM_ACTION_SIZE * 2 + pillWidth(2)
         val edgeInset = ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp)
         // 0 with the capsule centred between lyrics and queue, 1 with it moved
         // over to where the lyrics glyph sits. Read only while placing, so the
