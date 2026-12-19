@@ -285,6 +285,10 @@ fun SettingsScreen(
 
     val replayGenres by AppSettings.replayGenres.collectAsStateWithLifecycle()
 
+    // The direct-source streaming setting below still needs the active party state
+    // to avoid fetching ahead of synchronized playback in an existing party.
+    val party by host.party.collectAsStateWithLifecycle()
+
     // Filters the rows below — see [SettingsSearch]. Blank shows everything,
     // exactly as if the field weren't there.
     // Saveable so a search survives a trip into one of the pages it found.
