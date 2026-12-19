@@ -374,7 +374,6 @@ fun SettingsScreen(
                     )
                 }
             }
-            }
         }
 
         // The row that used to sit at the top of this group was called
