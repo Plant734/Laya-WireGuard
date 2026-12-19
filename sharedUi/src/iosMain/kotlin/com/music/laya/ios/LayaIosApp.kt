@@ -1318,7 +1318,6 @@ fun LayaIosApp(engine: AudioEngine, onStatusBarLight: (Boolean) -> Unit = {}) {
                                         onOpenReplay = { replayLandingPage = ReplayStoryPage.INTRO; stack = stack + IosPage.Replay },
                                         onSources = { stack = stack + IosPage.Sources },
                                         onLyricsSources = { stack = stack + IosPage.LyricsSources },
-                                        
                                         onAccountScrobbling = { stack = stack + IosPage.Account },
                                         onSpotifyCanvasAuth = { stack = stack + IosPage.Account },
                                         onEditSignatureApi = { editingSignatureApi = true },
@@ -2079,7 +2078,7 @@ fun LayaIosApp(engine: AudioEngine, onStatusBarLight: (Boolean) -> Unit = {}) {
                                             }
                                         },
                                         onOpenPlaybackSource = {},
-                                                                                lyrics = lyrics,
+                                        lyrics = lyrics,
                                         lyricsSource = lyricsSource,
                                         lyricsProviderStates = providerStates,
                                         onSelectLyricsProvider = ::selectProvider,
