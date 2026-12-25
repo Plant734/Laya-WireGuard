@@ -176,11 +176,15 @@ jobs:
           sha256sum distribution/*.apk > distribution/SHA256SUMS.txt
           ls -lh distribution
 
-      - name: Upload Laya 1.10.1 WireGuard test APKs
+      - name: Publish Laya 1.10.1 WireGuard pre-release
         if: steps.merge.outputs.merged == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Laya-1.10.1-WireGuard-test-APKs
-          path: distribution/*
-          if-no-files-found: error
-          retention-days: 14
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="laya-1.10.1-wireguard-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" distribution/* \
+            --target "$GITHUB_SHA" \
+            --title "Laya 1.10.1 WireGuard test #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
+            --prerelease \
+            --notes "Upstream Laya v1.10.1 with the existing app-local WireGuard, Korean localization, source-priority and Android UI patches. Test on-device before relying on this build."
