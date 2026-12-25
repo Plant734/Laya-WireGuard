@@ -119,10 +119,10 @@ jobs:
           keytool -list -keystore benchmark-release.jks -storetype JKS \
             -storepass "${BENCHMARK_KEYSTORE_PASSWORD}" -alias laya-benchmark >/dev/null
           {
-            printf 'storeFile=benchmark-release.jks\\n'
-            printf 'storePassword=%s\\n' "${BENCHMARK_KEYSTORE_PASSWORD}"
-            printf 'keyAlias=laya-benchmark\\n'
-            printf 'keyPassword=%s\\n' "${BENCHMARK_KEYSTORE_PASSWORD}"
+            printf 'storeFile=benchmark-release.jks\n'
+            printf 'storePassword=%s\n' "${BENCHMARK_KEYSTORE_PASSWORD}"
+            printf 'keyAlias=laya-benchmark\n'
+            printf 'keyPassword=%s\n' "${BENCHMARK_KEYSTORE_PASSWORD}"
           } > benchmark-keystore.properties
 
       - name: Check patch whitespace
