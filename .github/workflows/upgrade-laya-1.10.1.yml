@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: laya-v1.10.1-upgrade
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   UPSTREAM_TAG: v1.10.1
@@ -41,7 +41,7 @@ jobs:
 
           if git merge-base --is-ancestor upstream-v1.10.1 HEAD; then
             echo "The upstream v1.10.1 commit is already merged."
-            echo "merged=false" >> "$GITHUB_OUTPUT"
+            echo "merged=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
