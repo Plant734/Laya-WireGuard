@@ -73,8 +73,11 @@ The workflow:
    `devBenchmark` APKs.
 5. Verifies the APK contains the native WireGuard library and reports version
    `1.10.1`.
-6. Publishes test APKs as a GitHub Pre-release, rather than Actions artifacts,
-   because this repository's Actions artifact storage quota has been reached.
+6. Creates a GitHub **Draft Pre-release** for the test APKs instead of Actions
+   artifacts, because this repository's Actions artifact storage quota has been
+   reached. Keep this release as a draft: NIGHTLY_TOKEN is compiled into
+   Android BuildConfig and can be extracted from any distributed APK. Rotate
+   the token if a credential-bearing APK was ever published publicly.
 
 The benchmark APK uses a separate application ID from the official Laya
 installation. It is intended for testing alongside the official app, not as
