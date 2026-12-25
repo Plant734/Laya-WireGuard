@@ -28,5 +28,16 @@
     "GitHub Actions unit tests and optimized Android APK build",
     "physical-device WireGuard tunnel and DNS verification",
     "YouTube Music, HiRes-Nightly, Tidal/Qobuz and login regression tests"
-  ]
+  ],
+  "native_build_executed": true,
+  "validation": {
+    "upstream_merge": "success",
+    "wireguard_native_build": "success",
+    "hi_res_nightly_configuration_check": "success",
+    "android_unit_tests": "in_progress",
+    "optimized_apk_build": "pending",
+    "apk_payload_and_version_check": "pending",
+    "github_prerelease": "pending",
+    "physical_device_tests": "pending"
+  }
 }
