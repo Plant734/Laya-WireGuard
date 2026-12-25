@@ -203,5 +203,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$(git rev-parse HEAD)" \
             --title "Laya 1.10.1 WireGuard test #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
+            --draft \
             --prerelease \
-            --notes "Upstream Laya v1.10.1 with the existing app-local WireGuard, Korean localization, source-priority and Android UI patches. Test on-device before relying on this build."
+            --notes "PRIVATE TEST BUILD. This APK is built with the repository's HiRes-Nightly URL/token configuration. Do not publish or redistribute while the personal token is embedded in BuildConfig. Upstream Laya v1.10.1 with the existing app-local WireGuard and local patches."
