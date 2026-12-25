@@ -1,7 +1,8 @@
 {
   "upstream": "impin2rex/Laya",
-  "tag": "v1.9.9",
-  "commit": "707ad0656c67db90da257502eba931502795413d",
+  "tag": "v1.10.1",
+  "commit": "e3ce57296ad989bea6c058df9f892cf767e2e4f9",
+  "upgrade_branch": "upgrade/laya-v1.10.1",
   "build_executed": false,
   "added_native_abis": [
     "arm64-v8a",
@@ -13,8 +14,30 @@
     "process-frozen authenticated HTTP CONNECT proxy",
     "shared OkHttp / Media3 / Ktor routing",
     "Coil and QuickJS source transport routing",
+    "Discord REST and Gateway transport routing",
     "Google / Spotify / Discord / Tidal-Qobuz / Spotify-harvest WebView proxy gating",
-    "Settings editor and process relaunch helper",
-    "manual GitHub Actions build workflow"
-  ]
+    "Android-only settings editor and process relaunch helper",
+    "Korean Android and shared UI localization updated for v1.10.1",
+    "user-ordered custom addons / Qobuz / Tidal / HiRes-Nightly sources",
+    "app update notification toggle",
+    "Preview removed from bottom navigation while Preview functionality remains",
+    "Listen Together player and Settings entry points removed while party synchronization remains",
+    "manual GitHub Actions upgrade, test and pre-release workflow"
+  ],
+  "pending_verification": [
+    "GitHub Actions unit tests and optimized Android APK build",
+    "physical-device WireGuard tunnel and DNS verification",
+    "YouTube Music, HiRes-Nightly, Tidal/Qobuz and login regression tests"
+  ],
+  "native_build_executed": true,
+  "validation": {
+    "upstream_merge": "success",
+    "wireguard_native_build": "success",
+    "hi_res_nightly_configuration_check": "success",
+    "android_unit_tests": "in_progress",
+    "optimized_apk_build": "pending",
+    "apk_payload_and_version_check": "pending",
+    "github_prerelease": "pending",
+    "physical_device_tests": "pending"
+  }
 }

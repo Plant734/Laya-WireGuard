@@ -1,10 +1,19 @@
-Build boundary
-==============
+Build and validation status — Laya v1.10.1
+=============================================
 
-This bundle prepares the Laya v1.9.9 source patch and a manual GitHub Actions
-workflow. No Gradle task, Android build, Go/NDK native compilation, APK signing,
-APK packaging, or device test has been run.
+Upstream v1.10.1 merge: SUCCESS
+WireGuard native build (arm64-v8a / x86_64): SUCCESS
+JDK 21 / Gradle / Go / Android NDK setup: SUCCESS
+HiRes-Nightly configuration check: SUCCESS
 
-The workflow is workflow_dispatch-only. It does not run when this patch is
-applied. To build later, push the patched Laya source tree to a repository you
-control and explicitly dispatch the workflow.
+Android unit tests: IN PROGRESS
+Optimized devBenchmark APK assembly: PENDING
+APK version and embedded WireGuard payload verification: PENDING
+GitHub Pre-release: PENDING
+Physical-device WireGuard, DNS, login and playback testing: NOT YET PERFORMED
+
+The original main branch remains unchanged. The upgrade is isolated on
+upgrade/laya-v1.10.1 and is tracked by draft PR #3.
+
+The workflow publishes APKs through GitHub Releases rather than Actions
+artifacts because this repository's Actions artifact storage quota is full.

@@ -1,126 +1,104 @@
-# Laya v1.9.9 — app-local WireGuard source patch
+# Laya v1.10.1 — app-local WireGuard build
 
-This patch overlay targets **`impin2rex/Laya` tag `v1.9.9`**, commit
-`707ad0656c67db90da257502eba931502795413d`. It is based on the app-local
-userspace WireGuard design in `Plant734/BitChord-1.10-4pril`, adapted to Laya's
-network stack.
+This branch upgrades the customized Laya build from **v1.9.9** to the
+upstream **v1.10.1** release and retains the local patches maintained in
+`Plant734/Laya-WireGuard`.
 
-> **Build status:** no Gradle build, APK signing, native compilation or device
-> test is performed by this patch bundle. Applying the patch only modifies a
-> clean local Laya source checkout. The GitHub Actions workflow is manual-only
-> and does not start until someone explicitly runs it.
+## Upstream baseline
 
-## What it changes
+- Repository: `impin2rex/Laya`
+- Tag: `v1.10.1`
+- Commit: `e3ce57296ad989bea6c058df9f892cf767e2e4f9`
+- App version: `1.10.1`
+- Version code: `41`
 
-- Embeds the userspace WireGuard engine as `libmorphewireguard.so` for
-  `arm64-v8a` and `x86_64`. The workflow checks out a pinned source revision
-  and builds the native libraries; no prebuilt `.so` is bundled here.
-- Imports a WireGuard `.conf` through Android's document picker, validates it
-  with the native parser, and stores it encrypted using Android Keystore
-  AES-256-GCM in `noBackupFilesDir`.
-- Starts an authenticated loopback HTTP CONNECT proxy at process launch. The
-  local listener uses a random port and per-process random credentials.
-- Connects the shared Laya OkHttp transport (and its Media3/Ktor users) to that
-  route. Coil, QuickJS module HTTP, Discord REST and the Discord Gateway
-  WebSocket are also wired to the app-local proxy transport.
-- Applies a WebView proxy override for Google/YouTube, Spotify, Discord login,
-  lossless verification and Spotify token harvesting. Proxy credentials are
-  supplied only for the loopback host and the expected proxy-auth realm.
-- Fails closed when WireGuard is selected but the profile/native engine is
-  missing or cannot start. It does not fall back to direct Internet access.
-- Adds an Android-only Settings row, a `.conf` editor and a separate-process
-  restart helper. Changing route requires a full app-process restart.
+The upgrade is a Git merge from the shared v1.9.9 base. It brings forward
+upstream changes from v1.9.9 through v1.10.1 rather than copying only the
+version number.
 
-## Apply to a clean source checkout
+## Local changes retained
 
-Use Git. The Windows helper checks for Python 3.10+ and, when none is available, attempts to install Python 3.12 for the current user through winget. If winget is unavailable, install Python 3.10+ manually. Do not apply this to a modified Laya worktree.
+- App-local userspace WireGuard engine, using the pinned Morphe WireGuard
+  native source at `d03b7439f517eeed13d12edc1f922ee0e640cd13`.
+- Encrypted `.conf` profile storage using Android Keystore AES-256-GCM.
+- Authenticated loopback HTTP CONNECT proxy with per-process random port and
+  credentials.
+- Shared OkHttp / Media3 / Ktor routing, plus Coil and QuickJS routing.
+- Discord REST and Gateway routing through the shared transport.
+- WebView proxy override and loopback-only proxy authentication for YouTube,
+  Spotify, Discord, lossless verification and Spotify token harvesting.
+- Fail-closed behavior when WireGuard is selected but its profile or native
+  engine cannot start.
+- Android-only proxy settings screen, profile editor and process restart.
+- Korean translations for Android and shared Compose UI.
+- User-controlled priority ordering for custom addons, Qobuz, Tidal and
+  HiRes-Nightly; JioSaavn and YouTube remain fixed-rank sources.
+- Persistent source-priority migration and tests.
+- App update notification toggle.
+- Preview remains available, but is not included in the bottom navigation bar.
+- Listen Together entry points are removed from the player and Settings UI;
+  the underlying party synchronization and playback state remain in place.
 
-On Windows, extract this bundle, open PowerShell in its folder, and run:
+## Upstream v1.10.1 features retained
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\apply_on_windows.ps1
-```
+The merge retains the upstream v1.10.1 additions, including device-local music
+and playlists, YouTube Premium audio selection, saved download lyrics, richer
+song information, Preview recommendation improvements, DAC software volume,
+lossless session fallback and source playback-failure fallback.
 
-The helper clones Laya v1.9.9 into a new `Laya-WireGuard-v1.9.9` folder,
-applies the source overlay and runs the static pre-build integrity check.
-Alternatively, apply manually:
+## WireGuard architecture and limits
 
-```bash
-git clone --branch v1.9.9 --depth 1 https://github.com/impin2rex/Laya.git Laya-WG
-git -C ./Laya-WG switch -c main
-git -C ./Laya-WG remote rename origin upstream
-python scripts/apply_to_laya.py --source ./Laya-WG
-python scripts/verify_patched_source.py --source ./Laya-WG
-```
+This is an **app-local HTTP CONNECT proxy**, not Android `VpnService`, not a
+system-wide VPN and not a kill switch. It routes only Laya networking paths
+that have been explicitly connected to the shared transport or WebView proxy.
+It does not capture other apps, arbitrary native sockets, Cast receiver
+traffic or Wear OS traffic.
 
-The Windows helper also creates a local `main` branch from the pinned release
-and configures the read-only upstream remote as `upstream`. It validates that the selected interpreter is real (and not the Microsoft
-Store execution-alias stub), automatically installs Python 3.12 through winget
-when needed, captures native process output safely under Windows PowerShell
-5.1, and prints the resolved Python executable and version.
-The patcher checks the exact tag and commit, checks destination collisions and
-expected source anchors before modifying files, and refuses to overwrite
-existing upstream files. The original upstream repository is not modified.
+A ready local proxy listener does not prove that the remote WireGuard peer has
+completed a handshake. Verify the egress address and DNS on a physical device.
 
-To enable the manual Actions build, create an empty GitHub repository under an
-account you control, then from the patched folder run (replace the URL):
+## Build and distribution
 
-```bash
-git remote add origin https://github.com/YOUR_ACCOUNT/YOUR_REPO.git
-git add .
-git commit -m "Add app-local WireGuard proxy to Laya 1.9.9"
-git push -u origin main
-```
+The upgrade branch uses:
 
-The `upstream` remote remains pointed at `impin2rex/Laya`; the new `origin` is
-your repository where the manual workflow can run from its default `main`
-branch. The patch bundle does not create a remote GitHub repository or push
-code automatically. To avoid the workflow running on the original project,
-use a new empty repository that you control.
+`.github/workflows/upgrade-laya-1.10.1.yml`
 
-## Build later (not run by patch application)
+The workflow:
 
-1. Push the patched working copy to a repository you control.
-2. Open **Actions → Laya Android WireGuard build (manual)**.
-3. Run the workflow. It builds `devBenchmark`, which uses R8/resource shrinking
-   and a debug signing key, with a distinct package ID so it can coexist with
-   the official Laya installation.
-4. Download the artifact. Optionally select `publish_prerelease` to publish a
-   GitHub pre-release.
+1. Merges upstream `v1.10.1` if it is not already in the branch.
+2. Resolves the known semantic conflicts by taking the v1.10.1 implementation
+   and reapplying only the local customizations.
+3. Builds WireGuard native libraries for `arm64-v8a` and `x86_64`.
+4. Runs Android unit tests and assembles the R8-optimized
+   `devBenchmark` APKs.
+5. Verifies the APK contains the native WireGuard library and reports version
+   `1.10.1`.
+6. Publishes test APKs as a GitHub Pre-release, rather than Actions artifacts,
+   because this repository's Actions artifact storage quota has been reached.
 
-The workflow uses JDK 21, Go 1.26.10 and Android NDK `28.2.13676358`, and pins
-Morphe WireGuard sources to commit
-`d03b7439f517eeed13d12edc1f922ee0e640cd13`.
+The benchmark APK uses a separate application ID from the official Laya
+installation. It is intended for testing alongside the official app, not as
+an official signed update. A matching signing key is required to update an
+already-installed package without uninstalling it.
 
-## Important limitations and verification
+## Required physical-device verification
 
-This is an **app-local HTTP CONNECT proxy**, not Android `VpnService` and not a
-system-wide VPN or kill switch. It only protects networking paths that have
-been explicitly connected to the proxy. The patch routes the identified core
-Laya clients and WebViews, but it cannot automatically capture arbitrary
-third-party SDK sockets, native libraries, Cast receiver traffic, Wear OS
-traffic or traffic from other apps.
+Before relying on this build, verify:
 
-A native listener becoming ready is not proof that the remote WireGuard peer
-has completed a handshake. After building, test on a real Android device and
-independently check egress IP and DNS while testing: first-run without a
-profile, valid profile, invalid profile, remote peer down, Wi-Fi/mobile
-switching, YouTube Music search and playback, FLAC sources, downloads, album
-art, Google login/2FA, Spotify login, Discord, and Tidal/Qobuz verification.
+- WireGuard profile import, encryption and restart behavior.
+- Tunnel egress IP and DNS, including invalid profile and unreachable peer.
+- Wi-Fi/mobile transitions.
+- YouTube Music search, playback and downloads.
+- HiRes-Nightly FLAC playback and Tidal/Qobuz verification.
+- Spotify and Discord login.
+- Lossless fallback and source priority behavior.
+- DAC / Direct USB behavior.
+- Local Music, on-device playlists, downloaded lyrics and Preview.
+- Korean UI and settings migration.
 
-The Google/Chromium WebView provider's handling of HTTP 407 authentication is
-version-dependent. If it does not expose the proxy-auth callback, the patched
-login screen deliberately blocks rather than bypassing the proxy. That needs
-real-device validation.
-
-The app keeps its existing upstream package ID for `prod`; the supplied test
-workflow builds the `devBenchmark` flavor, which is a separate installation
-and does not inherit data from the official Laya package. Replacing/updating the
-official app would require a compatible signing key, which this bundle does
-not contain or attempt to obtain.
+The CI build alone does not prove these device-dependent behaviors.
 
 ## License
 
-The patch is distributed under GPL-3.0, consistent with Laya. See `COPYING`.
-The native WireGuard dependency's upstream `LICENSE`, `NOTICE` and license
-files are copied into the APK by the build workflow.
+The patch follows Laya's GPL-3.0 licensing. The embedded WireGuard
+dependency's upstream license and notice files are packaged by the workflow.

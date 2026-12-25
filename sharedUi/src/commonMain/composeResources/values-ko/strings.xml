@@ -1114,4 +1114,31 @@
     <string name="open_supported_links_subtitle">YouTube Music 및 Spotify 링크를 Laya에서 엽니다</string>
     <string name="show_update_notifications">앱 업데이트 알림</string>
     <string name="show_update_notifications_subtitle">새로운 Laya 버전이 있으면 업데이트 알림을 표시합니다.</string>
+    <string name="lyrics_not_available">가사를 사용할 수 없습니다</string>
+    <string name="youtube_premium_audio">YouTube Premium 오디오</string>
+    <string name="youtube_premium_audio_subtitle">YouTube Premium 계정에서 256kbps 오디오로 스트리밍합니다. 무료 계정에서는 끄는 것이 좋습니다. 켜면 곡 재생 시작이 느려질 수 있습니다.</string>
+    <string name="song_info_genre">장르</string>
+    <string name="song_info_file">파일</string>
+    <string name="usb_software_volume">볼륨 조절 기능이 없는 DAC의 앱 볼륨</string>
+    <string name="usb_software_volume_subtitle">USB Direct 출력을 유지하면서 샘플 볼륨을 조절합니다. 최대 볼륨에서만 비트 퍼펙트가 유지됩니다.</string>
+    <string name="settings_nav_bar">내비게이션 바</string>
+    <string name="settings_nav_preview_subtitle">끄면 Preview가 아무 작업도 하지 않습니다. 콘텐츠를 가져오거나 저장하지 않습니다.</string>
+    <string name="local_music_subtitle">파일 앱의 내 iPhone › Laya에 있는 노래</string>
+    <string name="local_music_empty">노래를 추가하거나 파일 앱의 내 iPhone › Laya에 오디오 파일을 넣으세요.</string>
+    <string name="import_music">음악 가져오기</string>
+    <string name="import_music_subtitle">파일 앱에서 오디오 파일 가져오기</string>
+    <string name="couldnt_import_music">파일을 추가하지 못했습니다</string>
+    <plurals name="imported_songs">
+        <item quantity="one">로컬 음악에 %1$d곡을 추가했습니다</item>
+        <item quantity="other">로컬 음악에 %1$d곡을 추가했습니다</item>
+    </plurals>
+    <string name="local_playlist_subtitle">%1$d곡 · 이 기기</string>
+    <string name="this_device">이 기기</string>
+    <string name="already_in_playlist">이미 %1$s에 있습니다</string>
+    <string name="saved_on_this_device">이 기기에 저장됨</string>
+    <string name="delete_local_playlist_question">이 기기에서 “%1$s” 재생목록을 삭제할까요?</string>
+    <string name="laya_folder_only">파일 앱의 내 iPhone › Laya 폴더만</string>
+    <string name="folder_unavailable">이 폴더를 더 이상 열 수 없습니다. 다시 선택하세요.</string>
+    <string name="stop_using_folder">이 폴더 사용 중지</string>
+    <string name="stop_using_folder_subtitle">Local Music은 다시 Laya 자체 폴더를 사용합니다.</string>
 </resources>
