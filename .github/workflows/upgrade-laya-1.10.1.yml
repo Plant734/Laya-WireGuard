@@ -196,7 +196,8 @@ jobs:
         run: |
           tag="laya-1.10.1-wireguard-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" distribution/* \
-            --target "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$(git rev-parse HEAD)" \
             --title "Laya 1.10.1 WireGuard test #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
             --prerelease \
             --notes "Upstream Laya v1.10.1 with the existing app-local WireGuard, Korean localization, source-priority and Android UI patches. Test on-device before relying on this build."
