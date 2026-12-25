@@ -2,8 +2,28 @@
   "upstream": "impin2rex/Laya",
   "tag": "v1.10.1",
   "commit": "e3ce57296ad989bea6c058df9f892cf767e2e4f9",
+  "merged_into": "main",
+  "main_merge_commit": "18008578a6773ca20062adbc2d6f24270cca90cd",
   "upgrade_branch": "upgrade/laya-v1.10.1",
-  "build_executed": false,
+  "build_executed": true,
+  "build_run": {
+    "id": 51719365226,
+    "url": "https://github.com/Plant734/Laya-WireGuard/actions/runs/51719365226",
+    "conclusion": "success"
+  },
+  "release": {
+    "tag": "laya-1.10.1-wireguard-12-1",
+    "url": "https://github.com/Plant734/Laya-WireGuard/releases/tag/laya-1.10.1-wireguard-12-1",
+    "prerelease": true,
+    "draft": false,
+    "published_at": "2026-12-25T04:00:42Z",
+    "assets": [
+      "app-dev-arm64-v8a-benchmark.apk",
+      "app-dev-universal-benchmark.apk",
+      "app-dev-x86_64-benchmark.apk",
+      "SHA256SUMS.txt"
+    ]
+  },
   "added_native_abis": [
     "arm64-v8a",
     "x86_64"
@@ -22,22 +42,32 @@
     "app update notification toggle",
     "Preview removed from bottom navigation while Preview functionality remains",
     "Listen Together player and Settings entry points removed while party synchronization remains",
-    "manual GitHub Actions upgrade, test and pre-release workflow"
+    "automated v1.10.1 merge, test, APK verification and release workflow"
   ],
-  "pending_verification": [
-    "GitHub Actions unit tests and optimized Android APK build",
-    "physical-device WireGuard tunnel and DNS verification",
-    "YouTube Music, HiRes-Nightly, Tidal/Qobuz and login regression tests"
-  ],
-  "native_build_executed": true,
   "validation": {
     "upstream_merge": "success",
-    "wireguard_native_build": "success",
-    "hi_res_nightly_configuration_check": "success",
-    "android_unit_tests": "in_progress",
-    "optimized_apk_build": "pending",
-    "apk_payload_and_version_check": "pending",
-    "github_prerelease": "pending",
+    "wireguard_native_build": "success: arm64-v8a and x86_64",
+    "hi_res_nightly_configuration": "URL and token were configured in the successful build; NIGHTLY_UA was empty and falls back to the app default",
+    "android_unit_tests": "success",
+    "optimized_apk_build": "success",
+    "apk_payload_and_version_check": "success: WireGuard native library present and versionName 1.10.1",
+    "upgrade_workflow": "success",
+    "pre_merge_pr_checks": "success",
+    "post_merge_android_ci": "success",
+    "post_merge_android_tv_ci": "success",
+    "post_merge_windows_ci": "success",
+    "post_merge_linux_ci": "success",
+    "post_merge_backend_go_ci": "success",
+    "post_merge_macos_ci": "cancelled; macOS passed in the pre-merge PR check",
+    "android_signed_prod_release": "failed: laya-release.jks could not be read (Tag number over 30 is not supported); inspect and replace KEYSTORE_BASE64",
     "physical_device_tests": "pending"
-  }
+  },
+  "important_security_warning": "The app/build.gradle.kts buildConfigField embeds NIGHTLY_TOKEN in BuildConfig. The successful build did not report NIGHTLY_URL or NIGHTLY_TOKEN missing. The current release API reports draft=false, so treat the APK token as exposed: unpublish/delete this release and rotate NIGHTLY_TOKEN before distributing another build.",
+  "pending_verification": [
+    "unpublish or delete the public test release and rotate NIGHTLY_TOKEN",
+    "physical-device WireGuard handshake, egress IP and DNS verification",
+    "enable HiRes-Nightly in Sources and test authenticated FLAC playback",
+    "YouTube Music playback/download, Tidal/Qobuz, login and Wi-Fi/mobile regression tests",
+    "repair KEYSTORE_BASE64 and rerun the signed production Android release workflow"
+  ]
 }
