@@ -34,6 +34,19 @@ jobs:
       - name: Checkout patched Laya source
         uses: actions/checkout@v4
 
+      # Keep APK names and release metadata aligned with the app version in build.gradle.kts.
+      - name: Read app version from Gradle
+        id: app-version
+        run: |
+          set -euo pipefail
+          version_name="$(sed -nE 's/^[[:space:]]*extra\["layaVersionName"\][[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' build.gradle.kts | head -n1)"
+          if [[ -z "${version_name}" ]]; then
+            echo "::error::Could not read layaVersionName from build.gradle.kts"
+            exit 1
+          fi
+          echo "APP_VERSION_NAME=${version_name}" >> "${GITHUB_ENV}"
+          echo "Detected Laya version: ${version_name}"
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -144,7 +157,7 @@ jobs:
               echo "WireGuard native library missing from $apk" >&2
               exit 1
             fi
-            cp "$apk" "distribution/Laya-1.9.9-WG-${GITHUB_RUN_NUMBER}-$(basename "$apk")"
+            cp "$apk" "distribution/Laya-${APP_VERSION_NAME}-WireGuard-${GITHUB_RUN_NUMBER}-$(basename "$apk")"
           done
           sha256sum distribution/*.apk > distribution/SHA256SUMS.txt
           ls -lh distribution
@@ -154,7 +167,7 @@ jobs:
         if: ${{ !inputs.publish_prerelease }}
         uses: actions/upload-artifact@v4
         with:
-          name: Laya-1.9.9-WireGuard-R8-APK-${{ github.run_number }}
+          name: Laya-${APP_VERSION_NAME}-WireGuard-R8-APK-${{ github.run_number }}
           path: distribution/*
           if-no-files-found: error
           retention-days: 14
@@ -164,9 +177,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="laya-1.9.9-wireguard-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          tag="laya-${APP_VERSION_NAME}-wireguard-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" distribution/* \
             --target "$GITHUB_SHA" \
-            --title "Laya 1.9.9 WireGuard test #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
+            --title "Laya ${APP_VERSION_NAME} WireGuard test #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
             --prerelease \
-            --notes "Experimental app-local WireGuard build for Laya v1.9.9. Test package uses a separate application ID. Verify tunnel egress, DNS, playback, downloads and login on-device before relying on it."
+            --notes "Experimental app-local WireGuard build for Laya v${APP_VERSION_NAME}. Test package uses a separate application ID. Verify tunnel egress, DNS, playback, downloads and login on-device before relying on it."
