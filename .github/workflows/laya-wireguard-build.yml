@@ -101,6 +101,30 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      # GitHub-hosted runners are disposable. The default Gradle debug.keystore
+      # is therefore regenerated across runs, which prevents APK upgrades.
+      # Use one persistent, private repository secret for every benchmark APK.
+      - name: Configure stable benchmark signing key
+        env:
+          BENCHMARK_KEYSTORE_BASE64: ${{ secrets.BENCHMARK_KEYSTORE_BASE64 }}
+          BENCHMARK_KEYSTORE_PASSWORD: ${{ secrets.BENCHMARK_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BENCHMARK_KEYSTORE_BASE64}" || -z "${BENCHMARK_KEYSTORE_PASSWORD}" ]]; then
+            echo "::error::Add BENCHMARK_KEYSTORE_BASE64 and BENCHMARK_KEYSTORE_PASSWORD to repository Actions secrets."
+            exit 1
+          fi
+          printf '%s' "${BENCHMARK_KEYSTORE_BASE64}" | base64 --decode > benchmark-release.jks
+          test -s benchmark-release.jks
+          keytool -list -keystore benchmark-release.jks -storetype JKS \
+            -storepass "${BENCHMARK_KEYSTORE_PASSWORD}" -alias laya-benchmark >/dev/null
+          {
+            printf 'storeFile=benchmark-release.jks\n'
+            printf 'storePassword=%s\n' "${BENCHMARK_KEYSTORE_PASSWORD}"
+            printf 'keyAlias=laya-benchmark\n'
+            printf 'keyPassword=%s\n' "${BENCHMARK_KEYSTORE_PASSWORD}"
+          } > benchmark-keystore.properties
+
       - name: Check patch whitespace
         run: git diff --check
 
