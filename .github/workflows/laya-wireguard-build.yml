@@ -45,6 +45,7 @@ jobs:
             exit 1
           fi
           echo "APP_VERSION_NAME=${version_name}" >> "${GITHUB_ENV}"
+          echo "version_name=${version_name}" >> "${GITHUB_OUTPUT}"
           echo "Detected Laya version: ${version_name}"
 
       - name: Set up JDK 21
@@ -167,7 +168,7 @@ jobs:
         if: ${{ !inputs.publish_prerelease }}
         uses: actions/upload-artifact@v4
         with:
-          name: Laya-${APP_VERSION_NAME}-WireGuard-R8-APK-${{ github.run_number }}
+          name: Laya-${{ steps.app-version.outputs.version_name }}-WireGuard-R8-APK-${{ github.run_number }}
           path: distribution/*
           if-no-files-found: error
           retention-days: 14
