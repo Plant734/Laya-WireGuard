@@ -168,6 +168,10 @@ jobs:
 
       - name: Assemble optimized 1.10.1 test APKs
         if: steps.merge.outputs.merged == 'true'
+        env:
+          NIGHTLY_URL: ${{ secrets.NIGHTLY_URL }}
+          NIGHTLY_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
+          NIGHTLY_UA: ${{ vars.NIGHTLY_UA }}
         run: ./gradlew --no-daemon :app:assembleDevBenchmark
 
       - name: Verify APK WireGuard payload and version
