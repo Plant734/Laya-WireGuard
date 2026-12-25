@@ -51,24 +51,17 @@ jobs:
           set -e
 
           if [ -n "$(git ls-files -u)" ]; then
-            {
-              echo "# Laya v1.10.1 merge conflicts"
-              echo
-              echo "Upstream: $(git rev-parse upstream-v1.10.1)"
-              echo "Current branch: $(git rev-parse HEAD)"
-              echo
-              echo "## Conflicted files"
+            echo "Resolving the three known semantic conflicts on top of upstream v1.10.1."
+            python3 .github/scripts/resolve-laya-1.10.1-merge.py
+            if [ -n "$(git ls-files -u)" ]; then
+              echo "Unresolved conflicts remain:" >&2
               git diff --name-only --diff-filter=U
-              echo
-              echo "## Conflict hunks"
               git diff --cc
-              echo
-              echo "## Unmerged index entries"
-              git ls-files -u
-            } > laya-1.10.1-merge-conflicts.txt
-            echo "Conflict report created."
-            echo "merged=false" >> "$GITHUB_OUTPUT"
-            exit 1
+              exit 1
+            fi
+            # git merge returns 1 when it initially found conflicts, even if
+            # the resolver has staged every resolution.
+            merge_status=0
           fi
 
           if [ "$merge_status" -ne 0 ]; then
@@ -81,16 +74,8 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
           echo "merged=true" >> "$GITHUB_OUTPUT"
 
-      - name: Upload merge conflict report
-        if: always() && hashFiles('laya-1.10.1-merge-conflicts.txt') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: laya-v1.10.1-merge-conflicts
-          path: laya-1.10.1-merge-conflicts.txt
-          retention-days: 14
-
       - name: Set up JDK 21
-        if: steps.merge.outputs.merged == 'true' || steps.merge.outputs.merged == 'false'
+        if: steps.merge.outputs.merged == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -183,7 +168,9 @@ jobs:
           test "${#apks[@]}" -gt 0
           for apk in "${apks[@]}"; do
             unzip -Z1 "$apk" | grep -Eq 'lib/(arm64-v8a|x86_64)/libmorphewireguard[.]so'
-            aapt dump badging "$apk" | grep -q "versionName='1.10.1"
+            aapt_path="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+            test -n "$aapt_path"
+            "$aapt_path" dump badging "$apk" | grep -q "versionName='1.10.1"
             cp "$apk" "distribution/$(basename "$apk")"
           done
           sha256sum distribution/*.apk > distribution/SHA256SUMS.txt
