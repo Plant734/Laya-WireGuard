@@ -3484,8 +3484,8 @@ private fun LayaApp(
                                     state = homeState,
                                     customizable = true,
                                     onSpotifySignIn = { showSpotifyLogin = true },
-                                    // Off the bar, off Home too: no card, and Home doesn't warm the reel.
-                                    onPreview = if (navPreview) ({ previewOpen = true }) else null,
+                                    // This Preview entry is nonfunctional; keep its card off Home.
+                                    onPreview = null,
                                     libraryPlaylists = (libraryState as? UiState.Success)?.data?.shelves.orEmpty().libraryPlaylists(),
                                     listState = homeListState,
                                     currentSong = player.song,
@@ -4288,6 +4288,7 @@ private fun LayaApp(
                         },
                         onNext = { controller?.seekToNextMediaItem() },
                         onPrevious = { controller?.seekToPrevious() },
+                        onDismissPlayer = { controller?.run { pause(); stop(); clearMediaItems() } },
                         onExpand = if (reducePlayerMotion) {
                             { showNowPlaying = true }
                         } else {
@@ -4327,6 +4328,7 @@ private fun LayaApp(
                             },
                             onNext = { controller?.seekToNextMediaItem() },
                             onPrevious = { controller?.seekToPrevious() },
+                            onDismissPlayer = { controller?.run { pause(); stop(); clearMediaItems() } },
                             onExpand = if (reducePlayerMotion) {
                                 { showNowPlaying = true }
                             } else {

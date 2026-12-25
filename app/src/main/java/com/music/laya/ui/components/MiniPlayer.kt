@@ -159,6 +159,8 @@ fun MiniPlayer(
     /** @see com.music.laya.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
+    /** Swiping this bar down stops playback and clears the queue. */
+    onDismissPlayer: (() -> Unit)? = null,
     /** Where the player's artwork lands when it closes into this bar. */
     dock: PlayerDock? = null,
     /** Dragging the bar up into the player. */
@@ -186,6 +188,7 @@ fun MiniPlayer(
                     haptics.play(Haptic.SkipPrevious)
                     onPrevious()
                 },
+                onDismiss = onDismissPlayer,
                 locked = controlsLocked,
                 onBlocked = onBlockedControl,
             )
