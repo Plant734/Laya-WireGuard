@@ -20,6 +20,14 @@ val signing = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// A dedicated, persistent key for CI benchmark APKs. Unlike Gradle's default
+// debug.keystore, this key is supplied by the manual workflow and stays the
+// same across ephemeral GitHub-hosted runners.
+val benchmarkSigning = Properties().apply {
+    val file = rootProject.file("benchmark-keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -172,6 +180,19 @@ android {
                 keyPassword = signing.getProperty("keyPassword")
             }
         }
+
+        // CI benchmark builds use their own long-lived key, separate from the
+        // production signing key. The manual workflow writes this properties
+        // file from repository Actions secrets before invoking Gradle.
+        val benchmarkStore = benchmarkSigning.getProperty("storeFile")?.let { rootProject.file(it) }
+        if (benchmarkStore != null && benchmarkStore.exists()) {
+            create("benchmark") {
+                storeFile = benchmarkStore
+                storePassword = benchmarkSigning.getProperty("storePassword")
+                keyAlias = benchmarkSigning.getProperty("keyAlias")
+                keyPassword = benchmarkSigning.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -214,7 +235,10 @@ android {
          */
         create("benchmark") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            // CI supplies a stable benchmark key. Local builds without it may
+            // still use the normal debug key for development.
+            signingConfig = signingConfigs.findByName("benchmark")
+                ?: signingConfigs.getByName("debug")
             applicationIdSuffix = ".benchmark"
             matchingFallbacks += listOf("release")
         }
