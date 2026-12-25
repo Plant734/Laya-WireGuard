@@ -1,0 +1,199 @@
+name: Upgrade Laya to v1.10.1
+
+on:
+  push:
+    branches:
+      - upgrade/laya-v1.10.1
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: laya-v1.10.1-upgrade
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_TAG: v1.10.1
+  WG_SOURCE_COMMIT: d03b7439f517eeed13d12edc1f922ee0e640cd13
+  ANDROID_NDK_VERSION: 28.2.13676358
+
+jobs:
+  merge-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout upgrade branch with history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Merge original Laya v1.10.1
+        id: merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/impin2rex/Laya.git
+          git fetch --no-tags upstream "refs/tags/${UPSTREAM_TAG}:refs/tags/upstream-v1.10.1"
+
+          if git merge-base --is-ancestor upstream-v1.10.1 HEAD; then
+            echo "The upstream v1.10.1 commit is already merged."
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          set +e
+          git merge --no-commit --no-ff upstream-v1.10.1
+          merge_status=$?
+          set -e
+
+          if [ -n "$(git ls-files -u)" ]; then
+            {
+              echo "# Laya v1.10.1 merge conflicts"
+              echo
+              echo "Upstream: $(git rev-parse upstream-v1.10.1)"
+              echo "Current branch: $(git rev-parse HEAD)"
+              echo
+              echo "## Conflicted files"
+              git diff --name-only --diff-filter=U
+              echo
+              echo "## Conflict hunks"
+              git diff --cc
+              echo
+              echo "## Unmerged index entries"
+              git ls-files -u
+            } > laya-1.10.1-merge-conflicts.txt
+            echo "Conflict report created."
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          if [ "$merge_status" -ne 0 ]; then
+            echo "Merge stopped without standard unmerged entries (status=$merge_status)." >&2
+            git status --short
+            exit "$merge_status"
+          fi
+
+          git commit -m "Merge upstream Laya v1.10.1 [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload merge conflict report
+        if: always() && hashFiles('laya-1.10.1-merge-conflicts.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: laya-v1.10.1-merge-conflicts
+          path: laya-1.10.1-merge-conflicts.txt
+          retention-days: 14
+
+      - name: Set up JDK 21
+        if: steps.merge.outputs.merged == 'true' || steps.merge.outputs.merged == 'false'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Gradle
+        if: steps.merge.outputs.merged == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Checkout pinned WireGuard userspace source
+        if: steps.merge.outputs.merged == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: seo-rii/morphe-patches
+          ref: ${{ env.WG_SOURCE_COMMIT }}
+          path: wireguard-source
+          sparse-checkout: |
+            native/wireguard
+            scripts/build-wireguard-android.sh
+            LICENSE
+            NOTICE
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Go
+        if: steps.merge.outputs.merged == 'true'
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
+          cache: false
+
+      - name: Install Android NDK
+        if: steps.merge.outputs.merged == 'true'
+        shell: bash
+        run: |
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${ANDROID_NDK_VERSION}"
+          export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}"
+          test -f "${ANDROID_NDK_HOME}/source.properties"
+          grep 'Pkg.Revision' "${ANDROID_NDK_HOME}/source.properties"
+
+      - name: Build embedded WireGuard native libraries
+        if: steps.merge.outputs.merged == 'true'
+        shell: bash
+        run: |
+          test "$(git -C wireguard-source rev-parse HEAD)" = "${WG_SOURCE_COMMIT}"
+          export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}"
+          bash wireguard-source/scripts/build-wireguard-android.sh arm64-v8a x86_64
+          for abi in arm64-v8a x86_64; do
+            mkdir -p "app/src/main/jniLibs/${abi}"
+            cp "wireguard-source/native/wireguard/build/android/${abi}/libmorphewireguard.so" \
+              "app/src/main/jniLibs/${abi}/libmorphewireguard.so"
+            test -s "app/src/main/jniLibs/${abi}/libmorphewireguard.so"
+          done
+          mkdir -p app/src/main/assets/wireguard/licenses
+          cp wireguard-source/LICENSE wireguard-source/NOTICE app/src/main/assets/wireguard/licenses/
+          cp -a wireguard-source/native/wireguard/licenses/. app/src/main/assets/wireguard/licenses/
+
+      - name: Check optional HiRes-Nightly build configuration
+        if: steps.merge.outputs.merged == 'true'
+        shell: bash
+        env:
+          NIGHTLY_URL: ${{ secrets.NIGHTLY_URL }}
+          NIGHTLY_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
+          NIGHTLY_UA: ${{ vars.NIGHTLY_UA }}
+        run: |
+          if [[ -z "${NIGHTLY_URL}" ]]; then
+            echo "::warning::NIGHTLY_URL is not configured; HiRes-Nightly will not appear in Sources."
+          elif [[ -z "${NIGHTLY_TOKEN}" ]]; then
+            echo "::warning::NIGHTLY_URL is set but NIGHTLY_TOKEN is missing; HiRes-Nightly may not authenticate."
+          fi
+          if [[ -z "${NIGHTLY_UA}" ]]; then
+            echo "::notice::NIGHTLY_UA is empty; the app default User-Agent will be used."
+          fi
+
+      - name: Run Android unit tests
+        if: steps.merge.outputs.merged == 'true'
+        run: ./gradlew --no-daemon :app:testDevBenchmarkUnitTest
+
+      - name: Assemble optimized 1.10.1 test APKs
+        if: steps.merge.outputs.merged == 'true'
+        run: ./gradlew --no-daemon :app:assembleDevBenchmark
+
+      - name: Verify APK WireGuard payload and version
+        if: steps.merge.outputs.merged == 'true'
+        shell: bash
+        run: |
+          mkdir -p distribution
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/dev/benchmark/*.apk)
+          test "${#apks[@]}" -gt 0
+          for apk in "${apks[@]}"; do
+            unzip -Z1 "$apk" | grep -Eq 'lib/(arm64-v8a|x86_64)/libmorphewireguard[.]so'
+            aapt dump badging "$apk" | grep -q "versionName='1.10.1"
+            cp "$apk" "distribution/$(basename "$apk")"
+          done
+          sha256sum distribution/*.apk > distribution/SHA256SUMS.txt
+          ls -lh distribution
+
+      - name: Upload Laya 1.10.1 WireGuard test APKs
+        if: steps.merge.outputs.merged == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Laya-1.10.1-WireGuard-test-APKs
+          path: distribution/*
+          if-no-files-found: error
+          retention-days: 14
