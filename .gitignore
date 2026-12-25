@@ -67,3 +67,6 @@ graphify-out/
 
 # Model files are downloaded (ModelDownloads), not committed; drop them here to run the model tests.
 /models/
+# Persistent CI benchmark signing material (never commit private keys)
+benchmark-release.jks
+benchmark-keystore.properties
