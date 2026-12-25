@@ -102,6 +102,7 @@ fun GlassNavBar(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onDismissPlayer: (() -> Unit)? = null,
     onExpand: () -> Unit,
     /** @see com.music.laya.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
@@ -159,6 +160,7 @@ fun GlassNavBar(
                     onPlayPause = onPlayPause,
                     onNext = onNext,
                     onPrevious = onPrevious,
+                    onDismissPlayer = onDismissPlayer,
                     onExpand = onExpand,
                     controlsLocked = controlsLocked,
                     onBlockedControl = onBlockedControl,
@@ -179,6 +181,7 @@ fun GlassNavBar(
                     onPlayPause = onPlayPause,
                     onNext = onNext,
                     onPrevious = onPrevious,
+                    onDismissPlayer = onDismissPlayer,
                     onExpand = onExpand,
                     controlsLocked = controlsLocked,
                     onBlockedControl = onBlockedControl,
@@ -283,6 +286,7 @@ private fun GlassNowPlaying(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onDismissPlayer: (() -> Unit)?,
     onExpand: () -> Unit,
     controlsLocked: Boolean,
     onBlockedControl: () -> Unit,
@@ -334,6 +338,7 @@ private fun GlassNowPlaying(
                     haptics.play(Haptic.SkipPrevious)
                     onPrevious()
                 },
+                onDismiss = onDismissPlayer,
                 locked = controlsLocked,
                 onBlocked = onBlockedControl,
             )
