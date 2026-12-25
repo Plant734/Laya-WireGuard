@@ -1270,4 +1270,6 @@
     <string name="tile_playback">재생 또는 일시 정지</string>
     <string name="tile_playing">재생 중</string>
     <string name="tile_paused">일시 정지</string>
+    <string name="song_info_genre">장르</string>
+    <string name="song_info_file">파일</string>
 </resources>
