@@ -1,19 +1,49 @@
 Build and validation status — Laya v1.10.1
 =============================================
 
-Upstream v1.10.1 merge: SUCCESS
-WireGuard native build (arm64-v8a / x86_64): SUCCESS
-JDK 21 / Gradle / Go / Android NDK setup: SUCCESS
-HiRes-Nightly configuration check: SUCCESS
+SOURCE / MERGE
+--------------
+Upstream Laya v1.10.1 merge: SUCCESS
+PR #3: MERGED into main
+Merge commit: 18008578a6773ca20062adbc2d6f24270cca90cd
 
-Android unit tests: IN PROGRESS
-Optimized devBenchmark APK assembly: PENDING
-APK version and embedded WireGuard payload verification: PENDING
-GitHub Pre-release: PENDING
-Physical-device WireGuard, DNS, login and playback testing: NOT YET PERFORMED
+WIREGUARD TEST BUILD
+--------------------
+Workflow run #12: SUCCESS
+https://github.com/Plant734/Laya-WireGuard/actions/runs/51719365226
 
-The original main branch remains unchanged. The upgrade is isolated on
-upgrade/laya-v1.10.1 and is tracked by draft PR #3.
+WireGuard native libraries (arm64-v8a / x86_64): SUCCESS
+HiRes-Nightly build configuration: URL and token configured; User-Agent empty
+Android unit tests: SUCCESS
+Optimized devBenchmark APK assembly: SUCCESS
+APK version and embedded WireGuard payload verification: SUCCESS
+GitHub pre-release assets created: SUCCESS
 
-The workflow publishes APKs through GitHub Releases rather than Actions
-artifacts because this repository's Actions artifact storage quota is full.
+Release:
+https://github.com/Plant734/Laya-WireGuard/releases/tag/laya-1.10.1-wireguard-12-1
+
+SECURITY WARNING
+----------------
+The app build writes NIGHTLY_TOKEN into BuildConfig. GitHub currently reports
+the #12 release as draft=false (published prerelease). Treat the embedded token
+as exposed: unpublish/delete the release and rotate NIGHTLY_TOKEN before
+distributing another APK. Keep future credential-bearing test releases as drafts.
+
+POST-MERGE CI
+-------------
+Android / Android TV / Windows / Linux / Backend Go: SUCCESS
+macOS main-branch job: CANCELLED (pre-merge PR check passed on macOS)
+
+Signed production Android APK workflow: FAILED.
+Cause: laya-release.jks could not be read:
+"Tag number over 30 is not supported". Replace the KEYSTORE_BASE64 repository
+secret with a valid base64-encoded release keystore, then rerun.
+
+NOT YET VERIFIED ON A PHYSICAL DEVICE
+-------------------------------------
+- WireGuard handshake, egress IP, DNS, Wi-Fi/mobile transitions
+- HiRes-Nightly appears in Sources (it is seeded disabled by default)
+- Enable HiRes-Nightly and test authenticated FLAC playback
+- YouTube Music, Tidal/Qobuz, downloads, login and playback regressions
+
+This file name is retained for compatibility; the build has been executed.
