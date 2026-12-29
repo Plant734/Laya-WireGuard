@@ -178,9 +178,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           tag="laya-${APP_VERSION_NAME}-wireguard-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          # --target alone cannot correct a tag that already exists.
+          ref="refs/tags/$tag"
+          git push origin "$GITHUB_SHA:$ref"
+          remote_sha="$(git ls-remote --exit-code origin "$ref" | cut -f1)"
+          if [[ "$remote_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag points to $remote_sha, expected $GITHUB_SHA"
+            exit 1
+          fi
           gh release create "$tag" distribution/* \
-            --target "$GITHUB_SHA" \
+            --verify-tag --target "$GITHUB_SHA" \
             --title "Laya ${APP_VERSION_NAME} WireGuard test #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
             --prerelease \
             --notes "Experimental app-local WireGuard build for Laya v${APP_VERSION_NAME}. Test package uses a separate application ID. Verify tunnel egress, DNS, playback, downloads and login on-device before relying on it."
