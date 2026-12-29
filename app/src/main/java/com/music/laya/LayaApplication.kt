@@ -148,14 +148,7 @@ class LayaApplication : Application(), SingletonImageLoader.Factory {
                 }
             }
             SourceRegistry.init(AndroidSourcesHost(this))
-            com.music.laya.data.sources.LosslessSource.watchExpiry(CoroutineScope(Dispatchers.Main)) { provider ->
-                android.widget.Toast.makeText(
-                    this,
-                    getString(R.string.lossless_verify_expired_notice, provider.label),
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
-            }
-            // Renews a session before it ends even with the app closed; a failure is a notification.
+            // Keep the user's switch on when verification lapses. LosslessSource gates access on verified.
             com.music.laya.data.sources.LosslessReminderAlarms.install(this, CoroutineScope(Dispatchers.Main))
             AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and

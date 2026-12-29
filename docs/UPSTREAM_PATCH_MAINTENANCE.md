@@ -1,6 +1,6 @@
 # 커스텀 패치 보존 및 업스트림 업데이트 가이드
 
-기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22~P26는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
+기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22~P29는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
 
 ## 패치 목록 및 재적용 방법
 
@@ -32,6 +32,16 @@
 | P24 | 수동 빌드와 태그의 커밋 일치 | 게시 전에 체크아웃한 HEAD와 원격 태그가 모두 빌드 SHA와 일치하는지 확인한다. 불일치 시 게시를 중단한다. |
 | P25 | 같은 날 게시한 릴리스 정렬 | Gradle 버전과 6자리로 맞춘 실행 번호·시도 번호로 태그를 생성한다. 자릿수가 바뀌어도 최신 빌드가 위에 표시되는지 확인한다. |
 | P26 | Android 재생 장애 진단 | 재생·캐시·서명 설정을 유지하고 곡별 DIAG 기록만 추가한다. 아래 재적용 및 기기 검증 절차를 따른다. |
+| P27 | Qobuz·Tidal 세션 갱신 | 서버 만료 시각 연장 확인, 연결 조건부 WorkManager 작업과 기존 알람, 일시 장애 시 재시도 유지. |
+| P28 | 소스 인증 관리 | 활성 소스별 만료·최근 갱신 기록과 개별/전체 갱신, 순차 사용자 인증 제공. |
+| P29 | 인증 장애 분리 및 통합 알림 | 사용자 인증 필요 상태를 저장하고 스위치 유지. 통합 알림에서 기존 인증 화면으로 이동. |
+
+### P27~P29 재적용 및 검증
+
+1. 공유 모듈의 `ZarzSession.kt`에서 서버 만료 시각이 실제로 늘었을 때만 연장 성공으로 처리한다. 갱신된 자격 정보는 보존하고 통신 장애와 사용자 확인 요구를 구분한다. `ZarzRegrantTest.kt`의 로컬 서버 테스트를 유지한다.
+2. 공통 Android 코드를 빌드하는 `app/build.gradle.kts`와 `tv/build.gradle.kts` 양쪽의 WorkManager 의존성과 `LayaApplication.kt`, `LosslessReminderAlarms.kt`의 초기화를 함께 이식한다. 앱 실행 중 5분 확인, 만료 60분·30분 전 알람, 연결 시 15분 주기 보완 작업을 사용한다. 알람 작업은 최대 2회 추가 재시도한다. Android가 실행을 지연할 수 있다. WireGuard 차단 중 직접 연결하지 않는다.
+3. `SourcesScreen.kt`의 인증 관리와 `MainActivity.kt`의 알림 처리를 `SessionControls.kt`, 기본·한국어 `lossless_sessions.xml`과 함께 유지한다. 인증이 필요한 소스는 스위치를 유지하되 재인증 전에는 음원 요청을 허용하지 않는다. 사용자가 직접 끄면 세션과 재인증 표시를 지운다.
+4. 소스 화면에서 활성 소스 한 개와 두 개를 각각 시험한다. 만료 전후 비행기 모드, 재연결, 재부팅, 알림 권한 거부, 알림 탭, 인증 취소와 재시도, 두 소스 순차 확인을 검증한다. 최근 5개 인증 이벤트는 메모리에만 보관한다. AUTH 기록에 비밀값을 넣지 않는다. 서버에서 요구하는 사용자 확인 절차를 유지한다.
 
 ### P26 무음과 재생 위치 보정 진단
 
@@ -63,7 +73,7 @@
 1. 작업 트리가 깨끗한지 확인하고 기존 main SHA, 릴리스 태그, APK 인증서 지문 및 기존 upstream SHA를 기록한다. 기존 릴리스와 서명 키는 보존한다.
 2. upstream remote를 확인한다. 없으면 `git remote add upstream https://github.com/impin2rex/Laya.git`. `git fetch upstream --tags` 후 새 태그와 커밋을 확인한다.
 3. `git switch main`, `git pull --ff-only`, `git switch -c upgrade/laya-NEW_VERSION`. 기존 기준과 커스텀 기준의 차이를 `git diff OLD_UPSTREAM OLD_CUSTOM` 및 `git log OLD_UPSTREAM..OLD_CUSTOM`로 확보한다.
-4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P26의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
+4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P29의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
 5. `git diff --check`, `git status`, 새 upstream 대비 diff 및 아래 파일 목록을 검토한다. 파일 이동/삭제 시 대체 구현을 기록한다. 새 문자열과 의존성/API 변경을 검토한다.
 6. `./gradlew :app:testDevDebugUnitTest` 및 저장소의 일반 Check/TV CI를 실행한다. 새 버전에서 task 이름이 바뀌면 대응 task 사용. WireGuard 수동 workflow로 실제 서명된 DevBenchmark 빌드를 수행한다. PR CI 성공만으로 서명/네이티브 동작을 보장하지 않는다.
 7. APK마다 aapt/apkanalyzer로 package/version 확인, unzip -l로 ABI별 libmorphewireguard.so 확인, apksigner verify --print-certs로 이전 APK와 인증서 비교, SHA256SUMS 검증.
@@ -99,6 +109,9 @@
 - [ ] P24 빌드 SHA와 원격 태그 SHA 일치, 충돌 시 게시 중단 확인
 - [ ] P25 실행·시도 번호 6자리 형식 및 같은 날 게시한 릴리스의 최신순 표시 확인
 - [ ] P26 정상·무음 곡별 DIAG 비교, 위치·버퍼·신호 관측 및 재생 동작 유지 확인
+- [ ] P27 실제 만료 연장·오프라인 복구·재부팅 후 작업 확인
+- [ ] P28 남은 시간·개별/전체 갱신·최근 기록 확인
+- [ ] P29 통합 알림·사용자 재인증·소스 스위치 보존 확인
 - [ ] 기존 APK 위에 설치, 설정/계정/소스 순서/기록 유지 확인
 - [ ] Wi-Fi/모바일 전환, WireGuard egress/DNS 및 실패 시 직접 연결 방지
 - [ ] YouTube, HiRes-Nightly FLAC, Tidal/Qobuz, 다운로드, Spotify/Discord 로그인

@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.text.format.DateUtils
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.music.laya.MainActivity
@@ -17,15 +15,13 @@ import com.music.laya.data.sources.lossless.LosslessProvider
 import com.music.laya.data.sources.lossless.LosslessReminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import androidx.work.*
+import com.music.laya.proxy.AppWireGuard
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.delay
+import java.util.concurrent.TimeUnit
 
-/**
- * Android's half of [LosslessReminders]: an alarm at each lead renews the session in the background, which needs
- * no captcha, and a notification goes up only when that fails. Tapping it opens the app, which tries once more and
- * says how it went ([LosslessRenewLink]).
- */
 object LosslessReminderAlarms {
     private const val CHANNEL_ID = "lossless_sessions"
     internal const val EXTRA_PROVIDER = "lossless_provider"
@@ -34,6 +30,32 @@ object LosslessReminderAlarms {
     /** Call once at startup, after the sources are loaded. */
     fun install(context: Context, scope: CoroutineScope) {
         val app = context.applicationContext
+        val manager = WorkManager.getInstance(app)
+        val providers = LosslessProvider.all
+        scope.launch {
+            combine(providers.map { it.session.verified }) { it.any { held -> held } }
+                .distinctUntilChanged().collect { held ->
+                    if (held) {
+                        val task = PeriodicWorkRequestBuilder<LosslessRenewWorker>(15, TimeUnit.MINUTES)
+                            .setConstraints(network()).build()
+                        manager.enqueueUniquePeriodicWork("lossless-periodic", ExistingPeriodicWorkPolicy.KEEP, task)
+                    } else manager.cancelUniqueWork("lossless-periodic")
+                }
+        }
+        scope.launch {
+            combine(providers.map { it.session.expired }) { flags ->
+                providers.filterIndexed { i, _ -> flags[i] }
+            }.collect { pending -> notifyPending(app, pending) }
+        }
+        providers.forEach { provider ->
+            NotificationManagerCompat.from(app).cancel(provider.id.hashCode())
+            scope.launch {
+                while (true) {
+                    if (!AppWireGuard.isBlocked) provider.session.renewOrCheck()
+                    delay(LosslessSource.CHECK_EVERY_MS)
+                }
+            }
+        }
         LosslessReminders.watch(
             scope,
             cancel = { provider -> LosslessReminders.LEADS_MINUTES.forEach { alarms(app).cancel(alarm(app, provider, it)) } },
@@ -55,75 +77,73 @@ object LosslessReminderAlarms {
 
     private fun requestCode(provider: LosslessProvider, minutes: Int) = provider.id.hashCode() * 100 + minutes
 
-    internal fun notifyFailed(context: Context, provider: LosslessProvider, minutes: Int) {
+    private const val NOTICE = 27629
+
+    internal fun network() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    private fun notifyPending(context: Context, pending: List<LosslessProvider>) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        if (pending.isEmpty()) {
+            manager.cancel(NOTICE)
+            return
+        }
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, context.getString(R.string.lossless_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
         val open = PendingIntent.getActivity(
-            context,
-            requestCode(provider, minutes),
-            Intent(context, MainActivity::class.java)
+            context, NOTICE, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_PROVIDER, provider.id),
+                .putExtra(EXTRA_PROVIDER, "pending"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_logo)
-            .setContentTitle(context.getString(R.string.lossless_expiring_title, provider.label))
-            .setContentText(context.getString(R.string.lossless_renew_failed_body, minutes))
+            .setContentTitle(context.getString(R.string.session_action_needed))
+            .setContentText(pending.joinToString { it.label })
+            .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        // Without the notification permission nothing shows; the in-app notice still covers the session's end.
-        runCatching { NotificationManagerCompat.from(context).notify(provider.id.hashCode(), notification) }
-    }
-
-    internal fun dismiss(context: Context, provider: LosslessProvider) {
-        NotificationManagerCompat.from(context).cancel(provider.id.hashCode())
+        runCatching { manager.notify(NOTICE, notification) }
     }
 }
 
-/** A reminder's alarm: renew quietly; only a failure reaches the shade. */
 class LosslessReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val provider = intent.getStringExtra(LosslessReminderAlarms.EXTRA_PROVIDER)?.let(LosslessReminders::provider) ?: return
-        val minutes = intent.getIntExtra(LosslessReminderAlarms.EXTRA_MINUTES, 0)
-        val app = context.applicationContext
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                if (LosslessReminders.renew(provider) is LosslessReminders.Outcome.Failed) {
-                    LosslessReminderAlarms.notifyFailed(app, provider, minutes)
-                }
-            } finally {
-                pending.finish()
-            }
-        }
+        val id = intent.getStringExtra(LosslessReminderAlarms.EXTRA_PROVIDER) ?: return
+        if (LosslessReminders.provider(id) == null) return
+        val request = OneTimeWorkRequestBuilder<LosslessRenewWorker>()
+            .setConstraints(LosslessReminderAlarms.network())
+            .setInputData(workDataOf("provider" to id))
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("lossless-$id", ExistingWorkPolicy.KEEP, request)
     }
 }
 
-/** The failure notification, tapped: renew once more and say how it went. */
-object LosslessRenewLink {
-    fun consume(activity: MainActivity, intent: Intent?) {
-        val provider = intent?.getStringExtra(LosslessReminderAlarms.EXTRA_PROVIDER)?.let(LosslessReminders::provider) ?: return
-        intent.removeExtra(LosslessReminderAlarms.EXTRA_PROVIDER)
-        val app = activity.applicationContext
-        LosslessReminderAlarms.dismiss(app, provider)
-        MainScope().launch {
-            val message = when (val outcome = LosslessReminders.renew(provider)) {
-                is LosslessReminders.Outcome.Renewed -> app.getString(
-                    R.string.lossless_renewed_until, provider.label, formatEnd(app, outcome.untilMs),
-                )
-                LosslessReminders.Outcome.Failed -> app.getString(R.string.lossless_renew_failed, provider.label)
-            }
-            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+class LosslessRenewWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val id = inputData.getString("provider")
+        var retry = AppWireGuard.isBlocked
+        if (!retry) for (provider in LosslessProvider.all) {
+            if (id != null && id != provider.id) continue
+            val session = provider.session
+            if (!session.verified.value) continue
+            session.renewOrCheck()
+            val end = session.expiresAtMs.value
+            if (session.verified.value && end != null && end <= System.currentTimeMillis() + 3600000L) retry = true
         }
+        return if (retry && id != null && runAttemptCount < 2) Result.retry() else Result.success()
     }
+}
 
-    /** "18:42", with the date when it isn't today (a session runs hours, so it can end tomorrow). */
-    private fun formatEnd(context: Context, ms: Long): String {
-        val flags = DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(ms)) 0 else DateUtils.FORMAT_SHOW_DATE
-        return DateUtils.formatDateTime(context, ms, flags)
+object LosslessRenewLink {
+    val requested = MutableStateFlow(false)
+
+    fun consume(intent: Intent?) {
+        val key = LosslessReminderAlarms.EXTRA_PROVIDER
+        if (intent?.getStringExtra(key) != "pending") return
+        intent.removeExtra(key)
+        requested.value = true
     }
 }

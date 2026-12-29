@@ -73,11 +73,12 @@ class ZarzSession(
         @SerialName("session_id") val sessionId: String = "",
         @SerialName("session_secret") val sessionSecret: String = "",
         @SerialName("expires_at") val expiresAt: String = "",
+        val needsVerification: Boolean = false,
     ) {
         fun expiry(): Instant? = expiresAt.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
         fun usable(now: Instant) = held() && (expiry()?.let { now < it } ?: true)
         fun held() = sessionId.isNotBlank() && sessionSecret.isNotBlank()
-        fun cleared() = copy(sessionId = "", sessionSecret = "", expiresAt = "")
+        fun cleared() = copy(needsVerification = false, sessionId = "", sessionSecret = "", expiresAt = "")
     }
 
     private val key = "zarz_session_" + appVersion.substringBefore('@')
@@ -99,7 +100,20 @@ class ZarzSession(
      */
     val expiresAtMs: StateFlow<Long?> get() = _expiresAt
 
-    private val _expired = MutableStateFlow(false)
+    private val _expired = MutableStateFlow(record.needsVerification)
+    private val _events = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
+    val events: StateFlow<List<Pair<Long, String>>> get() = _events
+    private fun note(status: String) {
+        _events.value = (listOf(Clock.System.now().toEpochMilliseconds() to status) + _events.value).take(5)
+        TrackLog.d(TAG, "AUTH $appVersion $status")
+    }
+
+    @kotlin.concurrent.Volatile private var retryAfterMs = 0L
+    private fun failed(status: String): Boolean {
+        retryAfterMs = Clock.System.now().toEpochMilliseconds() + 5 * 60_000L
+        note(status)
+        return false
+    }
     /** The last session ran out or was revoked (not [forget]); cleared once verified again or switched by hand. */
     val expired: StateFlow<Boolean> get() = _expired
 
@@ -126,19 +140,29 @@ class ZarzSession(
      * is extended even when nothing streams through it; requests alone would leave an idle one to run out.
      */
     suspend fun renewOrCheck() {
-        refresh(onlyIfDue = true)
-        regrantIfPastEnd()
-        check()
+        if (Clock.System.now().toEpochMilliseconds() < retryAfterMs && !record.usable(Clock.System.now())) return
+        try {
+            refresh(onlyIfDue = true)
+            regrantIfPastEnd()
+            check()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A transport failure isn't a request for human verification.
+            failed("retry")
+            if (record.held()) _expiresAt.value = record.expiry()?.toEpochMilliseconds()
+        }
     }
 
     /**
      * A session past its end gets one bootstrap before it counts as lost, as in Mornye: the broker often grants this
-     * install a new session outright, with no captcha. A failed or challenged bootstrap leaves it for [check].
+     * install a new session outright, with no captcha. Only a confirmed challenge is passed to [check].
      */
     private suspend fun regrantIfPastEnd(): Boolean {
         val held = record
         if (!held.held() || held.usable(Clock.System.now())) return false
-        val again = runCatching { regranted(held) }.getOrDefault(false) && record.usable(Clock.System.now())
+
+        val again = regranted(held) && record.usable(Clock.System.now())
         if (again) TrackLog.d(TAG, "$appVersion: session ran out; granted again without a captcha until ${record.expiresAt}")
         return again
     }
@@ -148,16 +172,20 @@ class ZarzSession(
      * was no session to renew or the broker refused, which leaves verifying again by hand.
      */
     suspend fun renewNow(): Long? {
-        val renewed = refresh(onlyIfDue = false)
-        check()
-        return if (renewed) _expiresAt.value else null
+        if (!record.usable(Clock.System.now())) {
+            retryAfterMs = 0L
+            renewOrCheck()
+            return _expiresAt.value?.takeIf { record.usable(Clock.System.now()) }
+        }
+        return if (refresh(onlyIfDue = false)) _expiresAt.value else null
     }
 
     /** Drops [stale] (if still the one held) and reports it lost; [why] goes to the track log. */
     private fun lose(stale: Record, why: String) {
         if (record != stale || stale.sessionId.isBlank()) return
         TrackLog.w(TAG, "$appVersion: verification lost: $why")
-        save(stale.cleared())
+        save(stale.cleared().copy(needsVerification = true))
+        note("verify")
         _expired.value = true
         _lost.tryEmit(Unit)
     }
@@ -168,11 +196,13 @@ class ZarzSession(
             ?.let { runCatching { json.decodeFromString(Record.serializer(), it) }.getOrNull() }
             ?: record
         // Past its end is not lost yet: see [_verified]. The expiry watcher's first pass asks again or reports it.
+        _expired.value = record.needsVerification
         _verified.value = record.held()
         _expiresAt.value = record.expiry()?.takeIf { record.usable(Clock.System.now()) }?.toEpochMilliseconds()
     }
 
     private fun save(next: Record) {
+        retryAfterMs = 0L
         record = next
         LosslessStore.write(key, json.encodeToString(Record.serializer(), next))
         _verified.value = next.usable(Clock.System.now())
@@ -184,6 +214,7 @@ class ZarzSession(
     fun forget() {
         _expired.value = false
         save(record.cleared())
+        _events.value = emptyList()
     }
 
     /**
@@ -198,7 +229,10 @@ class ZarzSession(
      */
     suspend fun verificationUrl(callback: String = CALLBACK): String = mutex.withLock {
         val body = bootstrap()
-        if (granted(body)) return ""
+        if (granted(body)) {
+            note("granted")
+            return ""
+        }
         val url = body.str("auth_url").ifBlank { body.str("challenge_url") }.ifBlank {
             body.str("challenge_id").takeIf { it.isNotBlank() }?.let {
                 "$BASE/challenge?id=${it.encodeURLParameter()}&cb=${"$CALLBACK?cb_version=v2grant".encodeURLParameter()}"
@@ -227,7 +261,7 @@ class ZarzSession(
     private fun granted(body: JsonObject): Boolean {
         val session = body.str("session_id")
         if (session.isBlank() || body.str("session_secret").isBlank()) return false
-        save(record.copy(sessionId = session, sessionSecret = body.str("session_secret"), expiresAt = body.str("expires_at")))
+        save(record.copy(needsVerification = false, sessionId = session, sessionSecret = body.str("session_secret"), expiresAt = body.str("expires_at")))
         return true
     }
 
@@ -238,7 +272,14 @@ class ZarzSession(
      */
     private suspend fun regranted(stale: Record): Boolean = mutex.withLock {
         if (record != stale) return@withLock true
-        granted(bootstrap())
+        val body = bootstrap()
+        if (record != stale) return@withLock true
+        if (granted(body)) {
+            note("granted")
+            true
+        } else if (listOf("challenge_url", "auth_url", "challenge_id").any { body.str(it).isNotBlank() }) {
+            false
+        } else throw ZarzException("Incomplete session response")
     }
 
     /** Trades the grant from the captcha callback for a session. */
@@ -255,8 +296,8 @@ class ZarzSession(
         if (fields.str("session_id").isBlank() || fields.str("session_secret").isBlank()) {
             throw ZarzException("Verification response held no session")
         }
-        save(record.copy(sessionId = fields.str("session_id"), sessionSecret = fields.str("session_secret"), expiresAt = fields.str("expires_at")))
-        TrackLog.d(TAG, "$appVersion: verified")
+        save(record.copy(needsVerification = false, sessionId = fields.str("session_id"), sessionSecret = fields.str("session_secret"), expiresAt = fields.str("expires_at")))
+        note("verified")
     }
 
     /**
@@ -338,28 +379,36 @@ class ZarzSession(
     /** Mornye refreshes within the last hour of a session's life; a failure leaves the old one in use. */
     private suspend fun refresh(onlyIfDue: Boolean): Boolean = mutex.withLock {
         val now = Clock.System.now()
-        val expiry = record.expiry() ?: return@withLock false
+        val original = record
+        val expiry = original.expiry() ?: return@withLock false
+        if (onlyIfDue && now.toEpochMilliseconds() < retryAfterMs) return@withLock false
         if (!record.usable(now) || (onlyIfDue && expiry - now > 1.hours)) return@withLock false
         val text = buildJsonObject { put("install_id", record.installId) }.toString()
         runCatching {
             val signed = signedHeaders(record, "POST", "/v2/session/refresh", text, now.toEpochMilliseconds(), randomHex(12))
             val response = send("POST", "$base/session/refresh", text, signed + ("Content-Type" to "application/json"))
+            if (original != record) return@withLock false
             if (response.code in 200..299) {
                 val fields = parse(response)
+                val newEnd = fields.str("expires_at").let { runCatching { Instant.parse(it) }.getOrNull() }
+                // Preserve rotated credentials even if the server did not extend the lease.
                 save(
                     record.copy(
                         sessionId = fields.str("session_id").ifBlank { record.sessionId },
                         sessionSecret = fields.str("session_secret").ifBlank { record.sessionSecret },
-                        expiresAt = fields.str("expires_at").ifBlank { record.expiresAt },
+                        expiresAt = newEnd?.toString() ?: record.expiresAt,
                     ),
                 )
-                TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt}")
+                if (newEnd == null || newEnd <= expiry) return@withLock failed("unchanged")
+                note("renewed")
                 true
             } else {
-                TrackLog.w(TAG, "$appVersion: session refresh returned HTTP ${response.code}")
-                false
+                failed("HTTP ${response.code}")
             }
-        }.onFailure { TrackLog.w(TAG, "$appVersion: session refresh failed: ${it.message}") }.getOrDefault(false)
+        }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            failed("retry")
+        }
     }
 
     private suspend fun send(method: String, url: String, body: String?, headers: Map<String, String>): HttpResponse =

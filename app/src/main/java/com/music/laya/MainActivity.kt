@@ -405,7 +405,7 @@ class MainActivity : AppCompatActivity() {
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
         com.music.laya.recognition.RecognitionLink.consume(intent)
-        com.music.laya.data.sources.LosslessRenewLink.consume(this, intent)
+        com.music.laya.data.sources.LosslessRenewLink.consume(intent)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val systemFont by AppSettings.systemFont.collectAsStateWithLifecycle()
@@ -423,6 +423,7 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.DARK -> true
             }
             LayaTheme(darkTheme = darkTheme, systemFont = systemFont) {
+                com.music.laya.ui.screens.SessionNotificationHost()
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for Laya, is a page that
                 // paints no background of its own. Everywhere a page is not
@@ -547,7 +548,7 @@ class MainActivity : AppCompatActivity() {
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
         com.music.laya.recognition.RecognitionLink.consume(intent)
-        com.music.laya.data.sources.LosslessRenewLink.consume(this, intent)
+        com.music.laya.data.sources.LosslessRenewLink.consume(intent)
     }
 }
 
