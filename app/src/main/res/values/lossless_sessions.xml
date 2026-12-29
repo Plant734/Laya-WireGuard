@@ -1,0 +1,15 @@
+<resources>
+    <string name="session_action_needed">Verification required</string>
+    <string name="session_manage">Qobuz · Tidal sessions</string>
+    <string name="session_ok">Verified</string>
+    <string name="session_retry">Connection failed · retry pending</string>
+    <string name="session_unchanged">Expiry was not extended</string>
+    <string name="session_blocked">Check your WireGuard connection</string>
+    <string name="session_until">Expires %1$s · %2$d min left</string>
+    <string name="session_next">Auto-renewal from %1$s</string>
+    <string name="session_due">Automatic renewal window</string>
+    <string name="session_refresh">Renew</string>
+    <string name="session_verify">Verify</string>
+    <string name="session_history">Toggle recent activity</string>
+    <string name="session_all">Renew all</string>
+</resources>

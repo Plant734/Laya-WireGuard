@@ -219,6 +219,8 @@ fun SourcesScreen(
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp),
         )
 
+        SessionControls()
+
         SettingsGroup(
             header = stringResource(R.string.sources_order_header),
             footer = buildString {

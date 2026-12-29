@@ -1,0 +1,15 @@
+<resources>
+    <string name="session_action_needed">사용자 인증 필요</string>
+    <string name="session_manage">Qobuz · Tidal 인증 관리</string>
+    <string name="session_ok">인증 완료</string>
+    <string name="session_retry">통신 실패 · 재시도 대기</string>
+    <string name="session_unchanged">만료 시각이 연장되지 않음</string>
+    <string name="session_blocked">WireGuard 연결을 확인하세요</string>
+    <string name="session_until">%1$s 만료 · %2$d분 남음</string>
+    <string name="session_next">자동 갱신 시작 예정 %1$s</string>
+    <string name="session_due">자동 갱신 대상 시간</string>
+    <string name="session_refresh">지금 갱신</string>
+    <string name="session_verify">다시 인증</string>
+    <string name="session_history">최근 기록 보기/접기</string>
+    <string name="session_all">전체 갱신</string>
+</resources>

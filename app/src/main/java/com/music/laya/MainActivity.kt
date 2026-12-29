@@ -423,6 +423,7 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.DARK -> true
             }
             LayaTheme(darkTheme = darkTheme, systemFont = systemFont) {
+                com.music.laya.ui.screens.SessionNotificationHost()
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for Laya, is a page that
                 // paints no background of its own. Everywhere a page is not

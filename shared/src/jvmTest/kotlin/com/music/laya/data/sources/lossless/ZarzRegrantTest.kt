@@ -48,6 +48,11 @@ class ZarzRegrantTest {
                 else """{"challenge_url":"https://example.invalid/challenge"}""",
             )
         }
+        server.createContext("/session/refresh") { ex ->
+            ex.requestBody.use { it.readBytes() }
+            reply(ex, 200, """{"session_secret":"rotated","expires_at":"2999-01-01T00:00:00Z"}""")
+        }
+        server.createContext("/unavailable/bootstrap") { ex -> reply(ex, 503, "{}") }
         server.start()
         try {
             block("http://127.0.0.1:${server.address.port}", downloads, tickets)
@@ -56,6 +61,50 @@ class ZarzRegrantTest {
             LosslessStore.read = { null }
             LosslessStore.write = { _, _ -> }
         }
+    }
+
+    @Test
+    fun unchangedExpiryIsNotAnExtensionButRotatedCredentialsAreKept() = broker(true) { base, _, _ ->
+        held("same")
+        val session = ZarzSession("same@1", base) { "test" }
+        assertTrue(runBlocking { session.renewNow() } == null)
+        assertTrue(session.verified.value)
+        assertEquals("unchanged", session.events.value.first().second)
+        assertTrue(store["zarz_session_same"].orEmpty().contains("rotated"))
+    }
+
+    @Test
+    fun extensionUsesServerTime() = broker(true) { base, _, _ ->
+        held("extend")
+        store["zarz_session_extend"] = store["zarz_session_extend"]!!.replace("2999", "2998")
+        val session = ZarzSession("extend@1", base) { "test" }
+        val before = session.expiresAtMs.value!!
+        assertTrue(runBlocking { session.renewNow() }!! > before)
+        assertEquals("renewed", session.events.value.first().second)
+    }
+
+    @Test
+    fun unavailableBootstrapPreservesRecordAndDoesNotDemandVerification() = broker(true) { base, _, _ ->
+        ranOut("offline")
+        val before = store["zarz_session_offline"]
+        val session = ZarzSession("offline@1", "$base/unavailable") { "test" }
+        runBlocking { session.renewOrCheck() }
+        assertFalse(session.expired.value)
+        assertEquals(before, store["zarz_session_offline"])
+        assertEquals("retry", session.events.value.first().second)
+        session.base = base
+        assertTrue(runBlocking { session.renewNow() } != null)
+    }
+
+    @Test
+    fun challengeSurvivesRestartUntilUserTurnsOff() = broker(false) { base, _, _ ->
+        ranOut("pending")
+        val session = ZarzSession("pending@1", base) { "test" }
+        runBlocking { session.renewOrCheck() }
+        val restored = ZarzSession("pending@1", base) { "test" }
+        assertTrue(restored.expired.value)
+        restored.forget()
+        assertFalse(ZarzSession("pending@1", base) { "test" }.expired.value)
     }
 
     private fun held(name: String) {
