@@ -180,7 +180,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          tag="laya-${APP_VERSION_NAME}-wireguard-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          # Keep same-day prereleases ordered even when GitHub compares suffixes alphabetically.
+          printf -v tag 'v%s-wireguard-test.build%06d.try%06d' "$APP_VERSION_NAME" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT"
           # --target alone cannot correct a tag that already exists.
           ref="refs/tags/$tag"
           git push origin "$GITHUB_SHA:$ref"
