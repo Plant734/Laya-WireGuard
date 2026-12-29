@@ -7,14 +7,14 @@ import com.music.laya.data.model.Song
 import com.music.laya.playback.QueueCoordinator.asQueueEntry
 import kotlinx.coroutines.CancellationException
 
-/** Existing budget for mixed queues and shared party queues. */
-const val MAX_QUEUED_AUTOPLAY = 10
-private const val AUTOPLAY_ONLY_TARGET = 25
+/** Local playlists and standalone songs share the same recommendation budget. */
+const val MAX_QUEUED_AUTOPLAY = 25
+internal const val PARTY_AUTOPLAY_TARGET = 10
 
-/** Count only upcoming rows, just like the queue sheet. Never remove existing picks. */
-internal fun autoplayRoom(upcoming: Int, suggestions: Int, inParty: Boolean): Int {
-    val target = if (!inParty && upcoming == suggestions) AUTOPLAY_ONLY_TARGET else MAX_QUEUED_AUTOPLAY
-    return (target - suggestions).coerceAtLeast(0)
+/** Only recommendations after the current song consume the budget. */
+internal fun autoplayRoom(upcoming: Sequence<QueueTier>, inParty: Boolean): Int {
+    val target = if (inParty) PARTY_AUTOPLAY_TARGET else MAX_QUEUED_AUTOPLAY
+    return (target - upcoming.count { it == QueueTier.AUTOPLAY }).coerceAtLeast(0)
 }
 
 /**

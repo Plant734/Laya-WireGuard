@@ -3169,14 +3169,13 @@ class PlaybackService : MediaLibraryService() {
 
     private fun autoplayRoomFor(queue: ExoPlayer, party: ListenTogether.State, videoId: String): Int {
         // Party broadcasts can lag the server. Prefer its count when available.
-        partyAutoplayWaiting(party, videoId)?.let { return (MAX_QUEUED_AUTOPLAY - it).coerceAtLeast(0) }
+        partyAutoplayWaiting(party, videoId)?.let { return (PARTY_AUTOPLAY_TARGET - it).coerceAtLeast(0) }
         val upcoming = queue.currentMediaItemIndex + 1 until queue.mediaItemCount
-        val suggestions = upcoming.count { queue.getMediaItemAt(it).queueTier == QueueTier.AUTOPLAY }
-        return autoplayRoom(upcoming.count(), suggestions, party.inParty)
+        return autoplayRoom(upcoming.asSequence().map { queue.getMediaItemAt(it).queueTier }, party.inParty)
     }
 
     /**
-     * Tops up to 25 suggestions alone or 10 behind other upcoming tracks
+     * Tops up to 25 local suggestions (10 for shared parties)
      * ahead of whatever is currently playing. Run on every track change rather
      * than only once the queue runs dry, so a freshly played suggestion is
      * replaced by a new one appended after the ones still waiting instead of
@@ -3275,11 +3274,8 @@ class PlaybackService : MediaLibraryService() {
                         latestPlayer.addMediaItems(fresh.map { it.toMediaItem() })
                         if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += fresh
                         // A radio page may yield fewer than 25 unique tracks after filtering.
-                        // Show it immediately, then extend from its tail only in a solo mix.
-                        if (fresh.size < room && extraBatches > 0 &&
-                            (latestPlayer.currentMediaItemIndex + 1 until latestPlayer.mediaItemCount)
-                                .all { latestPlayer.getMediaItemAt(it).queueTier == QueueTier.AUTOPLAY }
-                        ) {
+                        // Show it immediately, then extend from its tail if needed.
+                        if (fresh.size < room && extraBatches > 0) {
                             extraBatches--
                             radioSeed = fresh.last()
                             continue
@@ -3339,7 +3335,7 @@ class PlaybackService : MediaLibraryService() {
                 val party = ListenTogether.state.value
                 val waiting = partyUpcomingAfter(party.queue, party.playback, currentId)
                 val waitingIds = waiting.mapTo(HashSet()) { it.videoId }
-                val room = MAX_QUEUED_AUTOPLAY - waiting.count { it.fromAutoplay }
+                val room = PARTY_AUTOPLAY_TARGET - waiting.count { it.fromAutoplay }
                 val fresh = suggestions.filterNot { it.videoId in waitingIds }.take(room.coerceAtLeast(0))
                 if (fresh.isEmpty()) return@withContext true
                 ListenTogether.queueAdd(fresh.map { it.toPartyTrack(0L) })

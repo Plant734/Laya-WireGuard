@@ -27,7 +27,7 @@
 | P19 | 고정 APK 서명 | app/build.gradle.kts, workflow, .gitignore 유지. BENCHMARK_KEYSTORE_BASE64/PASSWORD로 기존 JKS 복원, alias laya-benchmark 검증. com.dev.laya.benchmark 유지. 기존 APK와 인증서 SHA-256 일치 및 삭제 없는 업데이트 검증. 새 키 생성 금지. |
 | P20 | 빌드/배포 자동화 | laya-wireguard-build.yml에서 pinned native source, NDK, assembleDevBenchmark, R8, ABI 2종+universal, native payload 검사, SHA256SUMS, 라이선스 및 릴리스/아티팩트 경로 유지. 32비트 ARM 제외. upgrade workflow는 새 버전에 맞게 별도 검토. |
 | P21 | 버전 자동화 | Gradle 실제 버전을 APK/태그/릴리스/아티팩트 이름에 반영하고 실행 번호/시도 횟수 유지. 하드코딩된 이전 버전 제거. |
-| P22 | Android 자동 재생 대기열 | Autoplay.kt의 autoplayRoom과 PlaybackService.kt의 autoplayRoomFor를 유지한다. 현재 곡과 기록을 제외한 다음 곡이 전부 자동 재생이거나 비어 있으면 25곡, 재생 목록이나 수동 추가 곡이 남아 있으면 10곡을 목표로 한다. 공유 파티는 10곡 유지. 요청 전과 응답 후 다시 계산하고 추천 부족 시 단독 재생에서 최대 두 번 더 보충한다. AutoplayFallbackTest 및 실기기에서 단독 재생, 목록 재생, 마지막 곡 전환, 중복 제거를 확인한다. |
+| P22 | Android 자동 재생 대기열 | 단독 재생과 재생 목록 모두 자동 재생 추천 25곡을 목표로 한다. Autoplay.kt의 autoplayRoom과 PlaybackService.kt의 autoplayRoomFor에서 현재 곡 이후 AUTOPLAY 항목만 센다. 재생 목록·수동 추가 곡은 추천 수에 포함하지 않는다. 요청 전과 응답 후 남은 자리를 다시 계산하고, 일부만 채워지면 최대 두 번 추가 요청한다. 공유 파티는 기존 10곡 유지. AutoplayFallbackTest와 실기기에서 두 재생 방식 및 다음 곡 전환을 확인한다. |
 
 ## 업데이트 절차
 
@@ -65,7 +65,7 @@
 - [ ] P19 적용 및 해당 합격 기준 확인
 - [ ] P20 적용 및 해당 합격 기준 확인
 - [ ] P21 적용 및 해당 합격 기준 확인
-- [ ] P22 단독 재생 25곡, 목록 아래 10곡 및 다음 곡 보충 확인
+- [ ] P22 단독 재생과 재생 목록 모두 자동 재생 25곡 및 다음 곡 보충 확인
 - [ ] 기존 APK 위에 설치, 설정/계정/소스 순서/기록 유지 확인
 - [ ] Wi-Fi/모바일 전환, WireGuard egress/DNS 및 실패 시 직접 연결 방지
 - [ ] YouTube, HiRes-Nightly FLAC, Tidal/Qobuz, 다운로드, Spotify/Discord 로그인
