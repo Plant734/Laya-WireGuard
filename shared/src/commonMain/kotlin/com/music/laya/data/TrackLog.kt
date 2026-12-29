@@ -138,6 +138,16 @@ object TrackLog {
 
     /** Total characters held, so the buffer is bounded by size rather than by count. */
     private val lock = SynchronizedObject()
+    private val tails = linkedMapOf<String, String>()
+
+    /** Keep recent samples separate from the main log so polling cannot evict player errors. */
+    fun playbackTail(id: String, text: String) {
+        synchronized(lock) {
+            tails.remove(id)
+            tails[id] = text
+            if (tails.size > 4) tails.remove(tails.keys.first())
+        }
+    }
 
     private var held = 0
 
@@ -210,7 +220,9 @@ object TrackLog {
         val window = since.filter { it.track == null || it.track == song.videoId }
         header(song, stats, from, window.size, since.size - window.size) + "\n" +
             window.joinToString("\n") { "${clock(it.at)} ${it.level} ${it.text}" } +
-            "\n"
+            "\n" + (synchronized(lock) { tails[song.videoId] }?.let {
+                "\nDIAG recent (elapsed ms, peak before/after DSP)\n$it\n"
+            } ?: "")
     }
 
     // ── The part that isn't the log ─────────────────────────────────────────

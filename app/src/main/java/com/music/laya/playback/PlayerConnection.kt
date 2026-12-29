@@ -347,7 +347,9 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             }
             // Synced here too, so seeking while paused or buffering still moves
             // the scrubber (the poll loop only runs on play).
-            position.report(player.currentPosition.coerceAtLeast(0L))
+            val reportedMs = player.currentPosition.coerceAtLeast(0L)
+            position.report(reportedMs)
+            PlaybackDiagnostics.screenPosition(item?.mediaId, reportedMs)
             state = state.copy(
                 song = item?.toSong(),
                 isPlaying = player.isPlaying,
@@ -423,7 +425,9 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     val foreground = rememberIsForeground()
     LaunchedEffect(controller, state.isPlaying, foreground) {
         while (controller != null && state.isPlaying && foreground) {
-            position.report(controller.currentPosition.coerceAtLeast(0L))
+            val reportedMs = controller.currentPosition.coerceAtLeast(0L)
+            position.report(reportedMs)
+            PlaybackDiagnostics.screenPosition(controller.currentMediaItem?.mediaId, reportedMs)
             val duration = steadyDuration(controller.duration, controller.currentMediaItem?.mediaId, state)
             if (duration != state.durationMs) state = state.copy(durationMs = duration)
             delay(500)

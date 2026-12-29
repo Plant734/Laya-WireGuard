@@ -88,6 +88,8 @@ class PrecisionAudioSink(
      */
     private val requiresPcm: () -> Boolean = { false },
 ) : ForwardingAudioSink(delegate) {
+    internal val signalProbe = com.music.laya.playback.SignalProbe()
+
 
     /** Configured for a compressed bitstream the chain cannot touch. See [requiresPcm]. */
     val isBitstream: Boolean
@@ -310,7 +312,13 @@ class PrecisionAudioSink(
     ): Boolean {
         if (AppSettings.appGain() != appliedGain) applyVolume()
         if (!isPrecisionActive) {
-            return delegate.handleBuffer(inputBuffer, presentationTimeUs, encodedAccessUnitCount)
+            val start = inputBuffer.position()
+            val result = delegate.handleBuffer(inputBuffer, presentationTimeUs, encodedAccessUnitCount)
+            val format = activeFormat
+            if (format != null && format.pcmEncoding == C.ENCODING_PCM_16BIT) {
+                signalProbe.pcm16(inputBuffer, start, format.channelCount)
+            }
+            return result
         }
 
         val inEncoding = inputPcmEncoding ?: return delegate.handleBuffer(
@@ -390,7 +398,9 @@ class PrecisionAudioSink(
             } else {
                 blockTimeUs - outputStreamOffsetUs
             }
+            val inputPeak = signalProbe.peak(audioBlock)
             dspChain.process(audioBlock)
+            signalProbe.observe(inputPeak, signalProbe.peak(audioBlock), decodedFrames)
 
             // Encode processed samples to target PCM output buffer (Float32 or PCM16)
             outputByteBuffer.clear()
@@ -461,6 +471,7 @@ class PrecisionAudioSink(
      */
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val position = super.getCurrentPositionUs(sourceEnded)
+        signalProbe.sinkUs = position
         val processed = processedEndUs
         if (position != AudioSink.CURRENT_POSITION_NOT_SET && processed != C.TIME_UNSET) {
             dspChain.transition.leadUs = (processed - position).coerceAtLeast(0L)
@@ -469,6 +480,7 @@ class PrecisionAudioSink(
     }
 
     override fun flush() {
+        signalProbe.sinkUs = Long.MIN_VALUE
         processedEndUs = C.TIME_UNSET
         dspChain.transition.leadUs = 0L
         streaming = false
