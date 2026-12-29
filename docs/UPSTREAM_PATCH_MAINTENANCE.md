@@ -1,6 +1,6 @@
 # 커스텀 패치 보존 및 업스트림 업데이트 가이드
 
-기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22~P25는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
+기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22~P26는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
 
 ## 패치 목록 및 재적용 방법
 
@@ -31,6 +31,16 @@
 | P23 | 홈 추천곡 가수명 | InnertubeParser.parseTwoRowItem에서 재생 가능한 곡은 artistNamesFromRuns로 연결된 아티스트를 우선 사용한다. 링크가 없으면 artistFromSubtitle에서 한국어·영어 유형, 조회수, 재생 시간을 제외한다. HomeScreen에서 곡은 가수명만 표시하고 앨범·재생목록 부제를 보존한다. MainActivity의 shelfSong과 TrackMatcher 검색어까지 같은 가수명을 유지한다. ShelfArtistTest로 검증한다. |
 | P24 | 수동 빌드와 태그의 커밋 일치 | 게시 전에 체크아웃한 HEAD와 원격 태그가 모두 빌드 SHA와 일치하는지 확인한다. 불일치 시 게시를 중단한다. |
 | P25 | 같은 날 게시한 릴리스 정렬 | Gradle 버전과 6자리로 맞춘 실행 번호·시도 번호로 태그를 생성한다. 자릿수가 바뀌어도 최신 빌드가 위에 표시되는지 확인한다. |
+| P26 | Android 재생 장애 진단 | 재생·캐시·서명 설정을 유지하고 곡별 DIAG 기록만 추가한다. 아래 재적용 및 기기 검증 절차를 따른다. |
+
+### P26 무음과 재생 위치 보정 진단
+
+- Android `app/src/main/java/com/music/laya/playback/` 아래 `PlaybackDiagnostics.kt`와 `PlaybackService.kt`의 1초 관측, 로컬 재생용 데이터 소스 관찰, Media3 underrun·sink 오류·위치 변경 이벤트를 함께 유지한다. `PlayerConnection.kt`에서 화면에 전달한 위치를 기록한다. `audio/PrecisionAudioSink.kt`에서 DSP 전후 신호를 표본 검사하고 일반 PCM16 경로에서는 소비된 구간만 읽는다. 출력·볼륨·버퍼·재시도 동작은 변경하지 않는다.
+- 공유 모듈 `TrackLog.kt`에서 기존 곡별 로그를 내보내면 끝에 `DIAG recent`가 붙는다. 최근 4곡 각각 최대 10개 표본을 메모리에 유지한다. 이상 징후가 있으면 직전 표본을 포함한 요약을 기존 로그에 남긴다. 새 진단에는 URL·헤더·토큰·원본 오디오를 저장하지 않는다.
+- `t`는 기기 부팅 후 경과 시간, `pos/ui/age`는 플레이어 위치·화면 추정치·화면 표본 나이, `buf`는 전체 버퍼 잔량이다(단위 ms). 화면이 백그라운드이면 ui가 비어 있을 수 있다. `openMs/readMs`는 진행 중인 열기·읽기 시간이다. `activeBytes`는 같은 곡의 사전 로딩을 포함한 활성 소스의 누적 바이트 합으로, 연결 종료 시 감소할 수 있다. 소스가 없으면 캐시 재생 중일 수도 있다.
+- `sinkUs`는 오디오 싱크 위치(µs), `frames`는 표본 간 처리 프레임 수, `peak`는 마지막 블록의 처리 전/후 진폭 표본, `vol/gain`은 플레이어 음량과 앱 배율이다. DSP 우회 PCM16에서는 같은 값을 두 번 표시한다. 전용 DAC 등 관찰하지 못한 경로의 값은 실제 스피커 출력이나 무음의 증거로 사용하지 않는다.
+- `quiet-input`, `quiet-after-dsp`, `no-observed-pcm`은 3회 연속 조용하거나 프레임이 관측되지 않았다는 단서다. 곡 자체의 정적, 탐색, 크로스페이드도 확인한다. `position-back/ui-back`은 250ms 초과 역행이며 `discontinuity`와 대조한다. `read-wait`는 3초 이상 읽기 대기다. 서버 장애로 단정하지 않는다.
+- `./gradlew :app:testDevDebugUnitTest --tests '*PlaybackDiagnosticsTest'` 실행 후 동일 곡을 정상·문제 소스에서 재생한다. 무음 직후 곡별 로그를 복사하고 상태·버퍼·신호를 비교한다. 탐색, 일시정지, 곡 변경, 화면 꺼짐에서도 재생 동작과 곡별 기록 분리를 확인한다.
 
 ### P24·P25 재적용 및 검증
 
@@ -53,7 +63,7 @@
 1. 작업 트리가 깨끗한지 확인하고 기존 main SHA, 릴리스 태그, APK 인증서 지문 및 기존 upstream SHA를 기록한다. 기존 릴리스와 서명 키는 보존한다.
 2. upstream remote를 확인한다. 없으면 `git remote add upstream https://github.com/impin2rex/Laya.git`. `git fetch upstream --tags` 후 새 태그와 커밋을 확인한다.
 3. `git switch main`, `git pull --ff-only`, `git switch -c upgrade/laya-NEW_VERSION`. 기존 기준과 커스텀 기준의 차이를 `git diff OLD_UPSTREAM OLD_CUSTOM` 및 `git log OLD_UPSTREAM..OLD_CUSTOM`로 확보한다.
-4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P25의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
+4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P26의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
 5. `git diff --check`, `git status`, 새 upstream 대비 diff 및 아래 파일 목록을 검토한다. 파일 이동/삭제 시 대체 구현을 기록한다. 새 문자열과 의존성/API 변경을 검토한다.
 6. `./gradlew :app:testDevDebugUnitTest` 및 저장소의 일반 Check/TV CI를 실행한다. 새 버전에서 task 이름이 바뀌면 대응 task 사용. WireGuard 수동 workflow로 실제 서명된 DevBenchmark 빌드를 수행한다. PR CI 성공만으로 서명/네이티브 동작을 보장하지 않는다.
 7. APK마다 aapt/apkanalyzer로 package/version 확인, unzip -l로 ABI별 libmorphewireguard.so 확인, apksigner verify --print-certs로 이전 APK와 인증서 비교, SHA256SUMS 검증.
@@ -88,6 +98,7 @@
 - [ ] P23 다시 듣기·잊고 있던 좋은 음악에서 가수명만 표시되는지, 플레이어와 검색형 애드온의 가수명이 일치하는지 확인
 - [ ] P24 빌드 SHA와 원격 태그 SHA 일치, 충돌 시 게시 중단 확인
 - [ ] P25 실행·시도 번호 6자리 형식 및 같은 날 게시한 릴리스의 최신순 표시 확인
+- [ ] P26 정상·무음 곡별 DIAG 비교, 위치·버퍼·신호 관측 및 재생 동작 유지 확인
 - [ ] 기존 APK 위에 설치, 설정/계정/소스 순서/기록 유지 확인
 - [ ] Wi-Fi/모바일 전환, WireGuard egress/DNS 및 실패 시 직접 연결 방지
 - [ ] YouTube, HiRes-Nightly FLAC, Tidal/Qobuz, 다운로드, Spotify/Discord 로그인

@@ -1056,6 +1056,7 @@ class PlaybackService : MediaLibraryService() {
             reason: Int,
         ) {
             val exoPlayer = player ?: return
+            TrackLog.d("Laya", "DIAG discontinuity reason=$reason from=${oldPosition.positionMs} to=${newPosition.positionMs}", about = newPosition.mediaItem?.mediaId)
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 lastSeekAt = SystemClock.elapsedRealtime()
                 if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
@@ -1264,8 +1265,23 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private val diagnostics = PlaybackDiagnostics()
+
     /** Registered alongside [playbackListener], and moved with it. */
     private val formatListener = object : AnalyticsListener {
+        override fun onAudioUnderrun(
+            eventTime: AnalyticsListener.EventTime,
+            bufferSize: Int,
+            bufferSizeMs: Long,
+            elapsedSinceLastFeedMs: Long,
+        ) {
+            TrackLog.w("Laya", "DIAG underrun size=$bufferSize bufferMs=$bufferSizeMs feedGapMs=$elapsedSinceLastFeedMs", about = eventTime.mediaId())
+        }
+
+        override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) {
+            TrackLog.w("Laya", "DIAG sink-error ${audioSinkError.javaClass.simpleName}", about = eventTime.mediaId())
+        }
+
         override fun onAudioInputFormatChanged(
             eventTime: AnalyticsListener.EventTime,
             format: Format,
@@ -1906,7 +1922,9 @@ class PlaybackService : MediaLibraryService() {
         // cache and seek like HTTP); everything else flows as before, and the
         // YouTube resolver never sees a scheme it cannot answer.
         val defaultDataSourceFactory = SmbDataSource.RoutingFactory(
-            DefaultDataSource.Factory(this, resolvingFactory),
+            DefaultDataSource.Factory(this, DataSource.Factory {
+                ObservedSource(resolvingFactory.createDataSource(), diagnostics) { mediaIdIn(it.uri) }
+            }),
         )
         AudioCache.setUpstream(defaultDataSourceFactory)
         // DsdExtractorsFactory: the stock extractors plus DSF/DFF, which Media3
@@ -2018,6 +2036,14 @@ class PlaybackService : MediaLibraryService() {
 
         reportProgress()
         watchDirectWindow()
+        scope.launch {
+            while (true) {
+                delay(1_000)
+                val current = player
+                if (current == null || castPlayback.active) diagnostics.reset()
+                else diagnostics.sample(current, sinkOf[activeFilter]?.signalProbe)
+            }
+        }
 
         val controller = createCrossfadeController()
         crossfade = controller
