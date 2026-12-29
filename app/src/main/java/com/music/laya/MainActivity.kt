@@ -405,7 +405,7 @@ class MainActivity : AppCompatActivity() {
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
         com.music.laya.recognition.RecognitionLink.consume(intent)
-        com.music.laya.data.sources.LosslessRenewLink.consume(this, intent)
+        com.music.laya.data.sources.LosslessRenewLink.consume(intent)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val systemFont by AppSettings.systemFont.collectAsStateWithLifecycle()
@@ -548,7 +548,7 @@ class MainActivity : AppCompatActivity() {
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
         com.music.laya.recognition.RecognitionLink.consume(intent)
-        com.music.laya.data.sources.LosslessRenewLink.consume(this, intent)
+        com.music.laya.data.sources.LosslessRenewLink.consume(intent)
     }
 }
 

@@ -156,7 +156,7 @@ class ZarzSession(
 
     /**
      * A session past its end gets one bootstrap before it counts as lost, as in Mornye: the broker often grants this
-     * install a new session outright, with no captcha. A failed or challenged bootstrap leaves it for [check].
+     * install a new session outright, with no captcha. Only a confirmed challenge is passed to [check].
      */
     private suspend fun regrantIfPastEnd(): Boolean {
         val held = record

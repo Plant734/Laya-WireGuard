@@ -39,7 +39,7 @@
 ### P27~P29 재적용 및 검증
 
 1. 공유 모듈의 `ZarzSession.kt`에서 서버 만료 시각이 실제로 늘었을 때만 연장 성공으로 처리한다. 갱신된 자격 정보는 보존하고 통신 장애와 사용자 확인 요구를 구분한다. `ZarzRegrantTest.kt`의 로컬 서버 테스트를 유지한다.
-2. Android `app/build.gradle.kts`의 WorkManager 의존성과 `LayaApplication.kt`, `LosslessReminderAlarms.kt`의 초기화를 함께 이식한다. 앱 실행 중 5분 확인, 만료 60분·30분 전 알람, 연결 시 15분 주기 보완 작업을 사용한다. 알람 작업은 최대 2회 추가 재시도한다. Android가 실행을 지연할 수 있다. WireGuard 차단 중 직접 연결하지 않는다.
+2. 공통 Android 코드를 빌드하는 `app/build.gradle.kts`와 `tv/build.gradle.kts` 양쪽의 WorkManager 의존성과 `LayaApplication.kt`, `LosslessReminderAlarms.kt`의 초기화를 함께 이식한다. 앱 실행 중 5분 확인, 만료 60분·30분 전 알람, 연결 시 15분 주기 보완 작업을 사용한다. 알람 작업은 최대 2회 추가 재시도한다. Android가 실행을 지연할 수 있다. WireGuard 차단 중 직접 연결하지 않는다.
 3. `SourcesScreen.kt`의 인증 관리와 `MainActivity.kt`의 알림 처리를 `SessionControls.kt`, 기본·한국어 `lossless_sessions.xml`과 함께 유지한다. 인증이 필요한 소스는 스위치를 유지하되 재인증 전에는 음원 요청을 허용하지 않는다. 사용자가 직접 끄면 세션과 재인증 표시를 지운다.
 4. 소스 화면에서 활성 소스 한 개와 두 개를 각각 시험한다. 만료 전후 비행기 모드, 재연결, 재부팅, 알림 권한 거부, 알림 탭, 인증 취소와 재시도, 두 소스 순차 확인을 검증한다. 최근 5개 인증 이벤트는 메모리에만 보관한다. AUTH 기록에 비밀값을 넣지 않는다. 서버에서 요구하는 사용자 확인 절차를 유지한다.
 

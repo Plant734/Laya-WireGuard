@@ -16,7 +16,6 @@ import com.music.laya.data.sources.lossless.LosslessReminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-
 import androidx.work.*
 import com.music.laya.proxy.AppWireGuard
 import kotlinx.coroutines.flow.*
@@ -141,7 +140,7 @@ class LosslessRenewWorker(context: Context, params: WorkerParameters) : Coroutin
 object LosslessRenewLink {
     val requested = MutableStateFlow(false)
 
-    fun consume(activity: MainActivity, intent: Intent?) {
+    fun consume(intent: Intent?) {
         val key = LosslessReminderAlarms.EXTRA_PROVIDER
         if (intent?.getStringExtra(key) != "pending") return
         intent.removeExtra(key)
