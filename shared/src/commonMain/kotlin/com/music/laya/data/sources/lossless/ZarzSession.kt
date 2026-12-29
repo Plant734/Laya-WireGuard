@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -36,6 +37,8 @@ import kotlin.uuid.Uuid
  * (preferably encrypted) store at startup; until then nothing persists.
  */
 object LosslessStore {
+    /** Platform supplies only routing state, never addresses or credentials. */
+    var routeSummary: () -> String = { "unknown" }
     var read: (key: String) -> String? = { null }
     var write: (key: String, value: String?) -> Unit = { _, _ -> }
 
@@ -74,11 +77,13 @@ class ZarzSession(
         @SerialName("session_secret") val sessionSecret: String = "",
         @SerialName("expires_at") val expiresAt: String = "",
         val needsVerification: Boolean = false,
+        val reason: String = "",
+        val issuedMs: Long = 0,
     ) {
         fun expiry(): Instant? = expiresAt.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
         fun usable(now: Instant) = held() && (expiry()?.let { now < it } ?: true)
         fun held() = sessionId.isNotBlank() && sessionSecret.isNotBlank()
-        fun cleared() = copy(needsVerification = false, sessionId = "", sessionSecret = "", expiresAt = "")
+        fun cleared() = copy(reason = "", issuedMs = 0, needsVerification = false, sessionId = "", sessionSecret = "", expiresAt = "")
     }
 
     private val key = "zarz_session_" + appVersion.substringBefore('@')
@@ -100,12 +105,27 @@ class ZarzSession(
      */
     val expiresAtMs: StateFlow<Long?> get() = _expiresAt
 
+    private val _reason = MutableStateFlow(record.reason)
+    val reason: StateFlow<String> get() = _reason
+    internal val streams = BrokerStreams(appVersion)
+    internal fun usableNow() = record.usable(Clock.System.now())
+    private val tickets = MutableStateFlow(0L)
+    private val lastTicket = MutableStateFlow(0L)
+    private fun diagnostic(event: String, snapshot: Record = record) {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val left = snapshot.expiry()?.let { (it.toEpochMilliseconds() - now) / 1000 }
+        val age = snapshot.issuedMs.takeIf { it > 0 }?.let { (now - it) / 1000 }
+        val last = lastTicket.value.takeIf { it > 0 }?.let { (now - it) / 1000 }
+        TrackLog.d(TAG, "AUTH $appVersion $event issuedMs=${snapshot.issuedMs} ageSec=$age leftSec=$left " +
+            "tickets=${tickets.value} lastTicketSec=$last route=${LosslessStore.routeSummary()}")
+    }
+
     private val _expired = MutableStateFlow(record.needsVerification)
     private val _events = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
     val events: StateFlow<List<Pair<Long, String>>> get() = _events
     private fun note(status: String) {
         _events.value = (listOf(Clock.System.now().toEpochMilliseconds() to status) + _events.value).take(5)
-        TrackLog.d(TAG, "AUTH $appVersion $status")
+        diagnostic(status)
     }
 
     @kotlin.concurrent.Volatile private var retryAfterMs = 0L
@@ -184,8 +204,14 @@ class ZarzSession(
     private fun lose(stale: Record, why: String) {
         if (record != stale || stale.sessionId.isBlank()) return
         TrackLog.w(TAG, "$appVersion: verification lost: $why")
-        save(stale.cleared().copy(needsVerification = true))
-        note("verify")
+        val reason = when {
+            why.startsWith("HTTP 428") -> "verify428"
+            why.startsWith("HTTP 401") -> "invalid401"
+            else -> "expired"
+        }
+        diagnostic("loss=$reason", stale)
+        save(stale.cleared().copy(needsVerification = true, reason = reason))
+        note(reason)
         _expired.value = true
         _lost.tryEmit(Unit)
     }
@@ -196,6 +222,8 @@ class ZarzSession(
             ?.let { runCatching { json.decodeFromString(Record.serializer(), it) }.getOrNull() }
             ?: record
         // Past its end is not lost yet: see [_verified]. The expiry watcher's first pass asks again or reports it.
+        streams.clear()
+        _reason.value = record.reason
         _expired.value = record.needsVerification
         _verified.value = record.held()
         _expiresAt.value = record.expiry()?.takeIf { record.usable(Clock.System.now()) }?.toEpochMilliseconds()
@@ -203,6 +231,8 @@ class ZarzSession(
 
     private fun save(next: Record) {
         retryAfterMs = 0L
+        if (next != record) streams.clear()
+        _reason.value = next.reason
         record = next
         LosslessStore.write(key, json.encodeToString(Record.serializer(), next))
         _verified.value = next.usable(Clock.System.now())
@@ -261,7 +291,7 @@ class ZarzSession(
     private fun granted(body: JsonObject): Boolean {
         val session = body.str("session_id")
         if (session.isBlank() || body.str("session_secret").isBlank()) return false
-        save(record.copy(needsVerification = false, sessionId = session, sessionSecret = body.str("session_secret"), expiresAt = body.str("expires_at")))
+        save(record.copy(reason = "", issuedMs = Clock.System.now().toEpochMilliseconds(), needsVerification = false, sessionId = session, sessionSecret = body.str("session_secret"), expiresAt = body.str("expires_at")))
         return true
     }
 
@@ -296,7 +326,7 @@ class ZarzSession(
         if (fields.str("session_id").isBlank() || fields.str("session_secret").isBlank()) {
             throw ZarzException("Verification response held no session")
         }
-        save(record.copy(needsVerification = false, sessionId = fields.str("session_id"), sessionSecret = fields.str("session_secret"), expiresAt = fields.str("expires_at")))
+        save(record.copy(reason = "", issuedMs = Clock.System.now().toEpochMilliseconds(), needsVerification = false, sessionId = fields.str("session_id"), sessionSecret = fields.str("session_secret"), expiresAt = fields.str("expires_at")))
         note("verified")
     }
 
@@ -313,6 +343,7 @@ class ZarzSession(
 
     private suspend fun call(method: String, path: String, text: String?, headers: suspend () -> Map<String, String>): JsonObject {
         refresh(onlyIfDue = true)
+        var rotationRetried = false
         var providerRetries = 0
         var renewed = false
         var bootstrapped = false
@@ -326,12 +357,28 @@ class ZarzSession(
                 mutex.withLock { lose(current, "past its end (${current.expiresAt}, clock ${Clock.System.now()})") }
                 throw VerificationRequired()
             }
+            // A nested ticket request may rotate the session. Never send a stale signature.
+            val extra = headers()
+            if (current != record) {
+                if (rotationRetried) throw ZarzException("Session changed during ticket lookup")
+                rotationRetried = true
+                continue
+            }
+            if (path == "/tickets") {
+                tickets.update { it + 1 }
+                diagnostic("ticket-request", current)
+            }
             val signed = signedHeaders(
                 current, method, "/v2" + path.substringBefore('?'), text.orEmpty(),
                 Clock.System.now().toEpochMilliseconds(), randomHex(12),
             )
             val json = if (text != null) mapOf("Content-Type" to "application/json") else emptyMap()
-            val response = send(method, base + path, text, signed + json + headers())
+            val response = send(method, base + path, text, signed + json + extra)
+            if (path == "/tickets") {
+                if (response.code in 200..299) lastTicket.value = Clock.System.now().toEpochMilliseconds()
+                diagnostic("ticket-http=${response.code}", current)
+            }
+            if (response.code == 429 || response.code in 500..599) note("HTTP ${response.code}")
             val error = runCatching { parse(response) }.getOrNull()
             val code = error?.str("code")?.uppercase().orEmpty()
             val origin = error?.str("origin")?.lowercase().orEmpty()
@@ -342,8 +389,7 @@ class ZarzSession(
                     delay(PROVIDER_RETRY_MS)
                 }
                 (response.code == 401 && code == "SESSION_INVALID") || (response.code == 428 && code == "VERIFY_REQUIRED") -> {
-                    val why = "HTTP ${response.code} $code for ${path.substringBefore('?')}" +
-                        (error?.str("error")?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty())
+                    val why = "HTTP ${response.code} $code for ${path.substringBefore('?')}"
                     // One refusal used to end the session for good, before its stated end: a request signed with the
                     // secret a renewal had just replaced, or one that crossed a signing window in flight, was enough.
                     // Signed again with what is held now, it is lost only if refused a second time. A 401 is a stale

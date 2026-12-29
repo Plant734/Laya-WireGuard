@@ -46,7 +46,19 @@ private fun VerificationQueue(queue: List<LosslessProvider>, done: () -> Unit) {
 private fun stamp(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
 
 @Composable
+internal fun sessionReason(value: String): String = when (value) {
+    "verify428" -> stringResource(R.string.session_verify428)
+    "invalid401" -> stringResource(R.string.session_invalid401)
+    "expired" -> stringResource(R.string.session_expired_time)
+    "retry" -> stringResource(R.string.session_retry)
+    else -> stringResource(R.string.session_action_needed)
+}
+
+@Composable
 private fun status(value: String): String = when (value) {
+    "verify428", "invalid401", "expired" -> sessionReason(value)
+    "HTTP 429" -> stringResource(R.string.session_busy)
+    "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504" -> stringResource(R.string.session_broker_failure, value)
     "renewed", "granted", "verified" -> stringResource(R.string.session_ok)
     "retry" -> stringResource(R.string.session_retry)
     "unchanged" -> stringResource(R.string.session_unchanged)
@@ -99,13 +111,14 @@ internal fun SessionControls() {
                 active.forEach { p ->
                     key(p.id) {
                         val end by p.session.expiresAtMs.collectAsStateWithLifecycle()
+                        val reason by p.session.reason.collectAsStateWithLifecycle()
                         val valid by p.session.verified.collectAsStateWithLifecycle()
                         val events by p.session.events.collectAsStateWithLifecycle()
                         var history by remember { mutableStateOf(false) }
                         val expires = end
                         Text(p.label, style = MaterialTheme.typography.titleMedium)
                         Text(when {
-                            !valid -> stringResource(R.string.session_action_needed)
+                            !valid -> sessionReason(reason)
                             expires == null -> stringResource(R.string.session_ok)
                             expires <= now -> stringResource(R.string.session_retry)
                             else -> stringResource(R.string.session_until, stamp(expires), (expires - now + 59999) / 60000)

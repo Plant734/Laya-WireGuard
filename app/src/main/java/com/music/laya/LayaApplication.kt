@@ -67,6 +67,18 @@ class LayaApplication : Application(), SingletonImageLoader.Factory {
         if (AppProxyRelaunchActivity.isRelaunchProcess(this)) return
         val proxyStartup = AppWireGuard.startAtProcessLaunch(this, AppProxyStore.read(this))
         Http.configureAtStartup(proxyStartup.route, proxyStartup.proxyAuthorization)
+        val changes = java.util.concurrent.atomic.AtomicInteger()
+        runCatching {
+            getSystemService(android.net.ConnectivityManager::class.java)
+                .registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        changes.incrementAndGet()
+                    }
+                })
+        }
+        com.music.laya.data.sources.lossless.LosslessStore.routeSummary = {
+            "wg=${AppWireGuard.isReady} blocked=${AppWireGuard.isBlocked} networkGeneration=${changes.get()}"
+        }
         com.music.laya.data.LocalSongInfo.install(this)
         com.music.laya.ui.theme.SFProDisplay = androidx.compose.ui.text.font.FontFamily(
             androidx.compose.ui.text.font.Font(R.font.sf_pro_display_regular, androidx.compose.ui.text.font.FontWeight.W400),

@@ -1,6 +1,6 @@
 # 커스텀 패치 보존 및 업스트림 업데이트 가이드
 
-기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22~P29는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
+기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22~P32는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
 
 ## 패치 목록 및 재적용 방법
 
@@ -35,6 +35,16 @@
 | P27 | Qobuz·Tidal 세션 갱신 | 서버 만료 시각 연장 확인, 연결 조건부 WorkManager 작업과 기존 알람, 일시 장애 시 재시도 유지. |
 | P28 | 소스 인증 관리 | 활성 소스별 만료·최근 갱신 기록과 개별/전체 갱신, 순차 사용자 인증 제공. |
 | P29 | 인증 장애 분리 및 통합 알림 | 사용자 인증 필요 상태를 저장하고 스위치 유지. 통합 알림에서 기존 인증 화면으로 이동. |
+| P30 | Qobuz·Tidal 중복 요청 방지 | 공급자별·곡별 진행 중 요청을 공유하고 재검색 시 최종 링크를 짧게 재사용한다. 일회용 티켓은 저장하지 않는다. |
+| P31 | 인증 상태 분리 | 실제 만료, 세션 무효(401), 추가 인증(428), 통신 및 서버 장애를 구분한다. |
+| P32 | 인증 진단 | AUTH에 세션 경과·잔여 시간, 티켓 요청 통계와 네트워크 전환 세대를 기록한다. |
+
+### P30~P32 재적용 및 검증
+
+1. 공유 모듈의 `BrokerStreams.kt`, `LosslessProviders.kt`, `ZarzSession.kt`에서 동일 세션의 같은 곡 조회를 공유한다. 완료 링크 보관은 요청 시작 후 최대 35초다. 세션 변경, 재생 주소 거절(`StreamResolver.kt`), 길이 검사 거절(`SourceResolver.kt`) 시 재사용을 막는다. 인증 세션과 티켓의 서버 정책을 유지한다.
+2. `SourcesScreen.kt`, `SessionControls.kt`, 기본·한국어 `lossless_sessions.xml`에서 인증 사유를 구분한다. 428로 재인증이 확정되면 기존 사용자 확인 절차를 따른다. `ZarzRegrantTest`로 동시 요청, 재사용 만료, 428 복원을 검사한다.
+3. `LayaApplication.kt`의 네트워크 변경 카운터와 WireGuard 상태, `LosslessSource.kt`의 주소 생략을 유지한다. 티켓 수와 마지막 성공은 앱 프로세스 기준이다. 발급 시각이 없는 기존 세션의 경과 시간은 null이다. AUTH 로그에 IP·URL·티켓·비밀값을 남기지 않는다.
+4. 실기기에서 동일 곡 사전 탐색과 재검색 시 AUTH CACHE HIT 또는 ALREADY RUNNING, 티켓 요청 횟수, 시간 제한과 길이 거절 사유를 비교한다.
 
 ### P27~P29 재적용 및 검증
 
@@ -73,7 +83,7 @@
 1. 작업 트리가 깨끗한지 확인하고 기존 main SHA, 릴리스 태그, APK 인증서 지문 및 기존 upstream SHA를 기록한다. 기존 릴리스와 서명 키는 보존한다.
 2. upstream remote를 확인한다. 없으면 `git remote add upstream https://github.com/impin2rex/Laya.git`. `git fetch upstream --tags` 후 새 태그와 커밋을 확인한다.
 3. `git switch main`, `git pull --ff-only`, `git switch -c upgrade/laya-NEW_VERSION`. 기존 기준과 커스텀 기준의 차이를 `git diff OLD_UPSTREAM OLD_CUSTOM` 및 `git log OLD_UPSTREAM..OLD_CUSTOM`로 확보한다.
-4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P29의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
+4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P32의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
 5. `git diff --check`, `git status`, 새 upstream 대비 diff 및 아래 파일 목록을 검토한다. 파일 이동/삭제 시 대체 구현을 기록한다. 새 문자열과 의존성/API 변경을 검토한다.
 6. `./gradlew :app:testDevDebugUnitTest` 및 저장소의 일반 Check/TV CI를 실행한다. 새 버전에서 task 이름이 바뀌면 대응 task 사용. WireGuard 수동 workflow로 실제 서명된 DevBenchmark 빌드를 수행한다. PR CI 성공만으로 서명/네이티브 동작을 보장하지 않는다.
 7. APK마다 aapt/apkanalyzer로 package/version 확인, unzip -l로 ABI별 libmorphewireguard.so 확인, apksigner verify --print-certs로 이전 APK와 인증서 비교, SHA256SUMS 검증.
@@ -112,6 +122,9 @@
 - [ ] P27 실제 만료 연장·오프라인 복구·재부팅 후 작업 확인
 - [ ] P28 남은 시간·개별/전체 갱신·최근 기록 확인
 - [ ] P29 통합 알림·사용자 재인증·소스 스위치 보존 확인
+- [ ] P30 동일 곡 중복 요청·세션 변경·만료·재생 거절 시 캐시 확인
+- [ ] P31 만료와 401/428 구분, 일시 장애 시 인증 보존 확인
+- [ ] P32 AUTH 통계·네트워크 전환·민감 정보 제외 확인
 - [ ] 기존 APK 위에 설치, 설정/계정/소스 순서/기록 유지 확인
 - [ ] Wi-Fi/모바일 전환, WireGuard egress/DNS 및 실패 시 직접 연결 방지
 - [ ] YouTube, HiRes-Nightly FLAC, Tidal/Qobuz, 다운로드, Spotify/Discord 로그인

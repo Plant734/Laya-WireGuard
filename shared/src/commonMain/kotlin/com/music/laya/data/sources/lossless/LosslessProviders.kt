@@ -49,7 +49,13 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
     abstract suspend fun search(query: String, limit: Int): List<LosslessTrack>
 
     /** Null when the provider has no lossless copy; throws [VerificationRequired] when unverified. */
-    abstract suspend fun stream(trackId: String): LosslessStream?
+    suspend fun stream(trackId: String): LosslessStream? {
+        if (!session.usableNow()) return fetchStream(trackId)
+        val answer = session.streams.get(trackId) { fetchStream(trackId) }
+        return answer.takeIf { session.usableNow() }
+    }
+
+    protected abstract suspend fun fetchStream(trackId: String): LosslessStream?
 
     /** One-use ticket the broker wants before a stream call, bound to the track being asked for. */
     protected suspend fun ticket(provider: String, resource: String): String {
@@ -116,7 +122,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
 
         // LOSSLESS (16/44.1). The broker answers with a plain FLAC URL or, more often now, a DASH
         // manifest of FLAC segments, which is saved where the player can open it.
-        override suspend fun stream(trackId: String): LosslessStream? {
+        override suspend fun fetchStream(trackId: String): LosslessStream? {
             val startedAt = Clock.System.now()
             var ticketAt = startedAt
             val payload = session.post(
@@ -191,7 +197,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
             }
         }
 
-        override suspend fun stream(trackId: String): LosslessStream? {
+        override suspend fun fetchStream(trackId: String): LosslessStream? {
             val trackUrl = "https://open.qobuz.com/track/$trackId"
             val startedAt = Clock.System.now()
             // The broker hashes the ticket on `url`, not the id — see qobuz-web's fetchProviderDownloadInfo.
