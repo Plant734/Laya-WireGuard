@@ -1,6 +1,6 @@
 # 커스텀 패치 보존 및 업스트림 업데이트 가이드
 
-기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22와 P23은 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
+기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22~P25는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
 
 ## 패치 목록 및 재적용 방법
 
@@ -29,13 +29,31 @@
 | P21 | 버전 자동화 | Gradle 실제 버전을 APK/태그/릴리스/아티팩트 이름에 반영하고 실행 번호/시도 횟수 유지. 하드코딩된 이전 버전 제거. |
 | P22 | Android 자동 재생 대기열 | Autoplay.kt의 autoplayRoom과 PlaybackService.kt의 autoplayRoomFor를 유지한다. 현재 곡과 기록을 제외한 다음 곡이 전부 자동 재생이거나 비어 있으면 25곡, 재생 목록이나 수동 추가 곡이 남아 있으면 10곡을 목표로 한다. 공유 파티는 10곡 유지. 요청 전과 응답 후 다시 계산하고 추천 부족 시 단독 재생에서 최대 두 번 더 보충한다. AutoplayFallbackTest 및 실기기에서 단독 재생, 목록 재생, 마지막 곡 전환, 중복 제거를 확인한다. |
 | P23 | 홈 추천곡 가수명 | InnertubeParser.parseTwoRowItem에서 재생 가능한 곡은 artistNamesFromRuns로 연결된 아티스트를 우선 사용한다. 링크가 없으면 artistFromSubtitle에서 한국어·영어 유형, 조회수, 재생 시간을 제외한다. HomeScreen에서 곡은 가수명만 표시하고 앨범·재생목록 부제를 보존한다. MainActivity의 shelfSong과 TrackMatcher 검색어까지 같은 가수명을 유지한다. ShelfArtistTest로 검증한다. |
+| P24 | 수동 빌드와 태그의 커밋 일치 | 게시 전에 체크아웃한 HEAD와 원격 태그가 모두 빌드 SHA와 일치하는지 확인한다. 불일치 시 게시를 중단한다. |
+| P25 | 같은 날 게시한 릴리스 정렬 | Gradle 버전과 6자리로 맞춘 실행 번호·시도 번호로 태그를 생성한다. 자릿수가 바뀌어도 최신 빌드가 위에 표시되는지 확인한다. |
+
+### P24·P25 재적용 및 검증
+
+[수동 빌드 워크플로](../.github/workflows/laya-wireguard-build.yml)의 `Publish GitHub pre-release` 단계에 적용한다. `publish_prerelease=false`인 아티팩트 전용 실행에서는 태그를 만들지 않는다.
+
+1. **P24** — [9cc71101](https://github.com/Plant734/Laya-WireGuard/commit/9cc7110141fda9924cee9d63b4839eba50a88f52)의 `contents: write` 권한과 체크아웃 인증을 유지한다. `set -euo pipefail`을 적용하고 `git rev-parse HEAD`가 `$GITHUB_SHA`와 일치하는지 검사한다.
+2. **P25** — [66999582](https://github.com/Plant734/Laya-WireGuard/commit/6699958248d5faa52fd695646163a6a876c73b13)의 다음 명령으로 태그를 만든다. 릴리스 제목에는 기존처럼 실행 번호와 시도 번호를 그대로 표시한다.
+
+   ```bash
+   printf -v tag 'v%s-wireguard-test.build%06d.try%06d' "$APP_VERSION_NAME" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT"
+   ```
+
+3. `ref="refs/tags/$tag"`를 설정하고 `git push origin "$GITHUB_SHA:$ref"`로 태그를 먼저 등록한다. `git ls-remote --exit-code origin "$ref"`의 첫 열이 빌드 SHA와 일치할 때만 `gh release create "$tag" distribution/* --verify-tag --target "$GITHUB_SHA" --prerelease`로 게시한다. 기존 제목과 설명 옵션도 유지한다. 이미 다른 커밋을 가리키는 태그는 강제로 덮어쓰지 않는다. `--target`만으로는 기존 태그가 이동하지 않는다.
+4. **회귀 검증** — 같은 버전에서 실행 번호 9→10, 99→100과 재시도 9→10의 태그 순서를 검사한다. 게시 후 Actions 실행 SHA와 원격 태그 SHA를 대조하고 Releases에서 최신 빌드가 위에 있는지 확인한다. 태그를 변경하면 릴리스와 APK 직접 링크도 갱신한다.
+
+[빌드 #10](https://github.com/Plant734/Laya-WireGuard/actions/runs/52465997568)은 태그를 올바른 커밋 `245bda33`으로 옮긴 뒤에도 #9 아래에 표시됐다. [#10 릴리스](https://github.com/Plant734/Laya-WireGuard/releases/tag/v1.10.1-wireguard-test.build000010.try000001)에 새 형식의 태그를 연결한 뒤 #9 위에 표시되는 것을 확인했다. 당시 일회성 교정 작업은 재적용 대상에서 제외한다.
 
 ## 업데이트 절차
 
 1. 작업 트리가 깨끗한지 확인하고 기존 main SHA, 릴리스 태그, APK 인증서 지문 및 기존 upstream SHA를 기록한다. 기존 릴리스와 서명 키는 보존한다.
 2. upstream remote를 확인한다. 없으면 `git remote add upstream https://github.com/impin2rex/Laya.git`. `git fetch upstream --tags` 후 새 태그와 커밋을 확인한다.
 3. `git switch main`, `git pull --ff-only`, `git switch -c upgrade/laya-NEW_VERSION`. 기존 기준과 커스텀 기준의 차이를 `git diff OLD_UPSTREAM OLD_CUSTOM` 및 `git log OLD_UPSTREAM..OLD_CUSTOM`로 확보한다.
-4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P23의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
+4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P25의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
 5. `git diff --check`, `git status`, 새 upstream 대비 diff 및 아래 파일 목록을 검토한다. 파일 이동/삭제 시 대체 구현을 기록한다. 새 문자열과 의존성/API 변경을 검토한다.
 6. `./gradlew :app:testDevDebugUnitTest` 및 저장소의 일반 Check/TV CI를 실행한다. 새 버전에서 task 이름이 바뀌면 대응 task 사용. WireGuard 수동 workflow로 실제 서명된 DevBenchmark 빌드를 수행한다. PR CI 성공만으로 서명/네이티브 동작을 보장하지 않는다.
 7. APK마다 aapt/apkanalyzer로 package/version 확인, unzip -l로 ABI별 libmorphewireguard.so 확인, apksigner verify --print-certs로 이전 APK와 인증서 비교, SHA256SUMS 검증.
@@ -68,6 +86,8 @@
 - [ ] P21 적용 및 해당 합격 기준 확인
 - [ ] P22 단독 재생 25곡, 목록 아래 10곡 및 다음 곡 보충 확인
 - [ ] P23 다시 듣기·잊고 있던 좋은 음악에서 가수명만 표시되는지, 플레이어와 검색형 애드온의 가수명이 일치하는지 확인
+- [ ] P24 빌드 SHA와 원격 태그 SHA 일치, 충돌 시 게시 중단 확인
+- [ ] P25 실행·시도 번호 6자리 형식 및 같은 날 게시한 릴리스의 최신순 표시 확인
 - [ ] 기존 APK 위에 설치, 설정/계정/소스 순서/기록 유지 확인
 - [ ] Wi-Fi/모바일 전환, WireGuard egress/DNS 및 실패 시 직접 연결 방지
 - [ ] YouTube, HiRes-Nightly FLAC, Tidal/Qobuz, 다운로드, Spotify/Discord 로그인
