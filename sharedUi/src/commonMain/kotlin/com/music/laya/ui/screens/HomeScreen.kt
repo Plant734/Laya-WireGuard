@@ -1066,7 +1066,7 @@ private fun HeroCard(
                 }
             }
             if (item.subtitle.isNotBlank()) {
-                val displaySubtitle = localizeCardSubtitle(item.subtitle)
+                val displaySubtitle = if (item.videoId != null && item.browseId == null) item.subtitle else localizeCardSubtitle(item.subtitle)
                 Text(
                     text = displaySubtitle,
                     style = MaterialTheme.typography.bodyMedium,
@@ -1319,7 +1319,7 @@ internal fun ShelfCard(
                 com.music.laya.ui.components.SourceBadge(it)
             }
         }
-        val displaySubtitle = localizeCardSubtitle(item.subtitle)
+        val displaySubtitle = if (item.videoId != null && item.browseId == null) item.subtitle else localizeCardSubtitle(item.subtitle)
         Text(
             text = displaySubtitle,
             style = MaterialTheme.typography.bodyMedium,

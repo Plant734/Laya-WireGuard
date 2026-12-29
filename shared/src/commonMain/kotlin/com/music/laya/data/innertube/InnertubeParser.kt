@@ -770,7 +770,7 @@ object InnertubeParser {
             // The row type word is the clean signal when present ("All" tab);
             // otherwise a music-video upload gives itself away with widescreen
             // art where a catalogue track has square album cover art.
-            isVideo = rowType == "video" || thumbnails.isNotSquare(),
+            isVideo = rowType == "video" || rowType == "동영상" || rowType == "뮤직비디오" || thumbnails.isNotSquare(),
             isExplicit = renderer.hasExplicitBadge(),
             videoType = renderer.findString("musicVideoType")?.removePrefix("MUSIC_VIDEO_TYPE_"),
         )
@@ -814,7 +814,7 @@ object InnertubeParser {
             artists = completeArtistCredits(artist.orEmpty(), credits.artists),
             albumId = credits.albumId,
             albumName = credits.albumName,
-            isVideo = rowType == "video" || thumbnails.isNotSquare(),
+            isVideo = rowType == "video" || rowType == "동영상" || rowType == "뮤직비디오" || thumbnails.isNotSquare(),
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge(),
             videoType = renderer.findString("musicVideoType")?.removePrefix("MUSIC_VIDEO_TYPE_"),
         )
@@ -1498,7 +1498,12 @@ object InnertubeParser {
         }
         return ShelfItem(
             title = title,
-            subtitle = subtitle,
+            // Home and the playback queue must use the same credit. Keep collection
+            // subtitles intact, including playlist owners and item counts.
+            subtitle = if (videoId != null && resolvedBrowseId == null) {
+                artistNamesFromRuns(renderer.o("subtitle").a("runs").orEmpty())
+                    ?: artistFromSubtitle(subtitle)
+            } else subtitle,
             thumbnailUrl = thumbnails.best(),
             videoId = videoId,
             browseId = resolvedBrowseId,
@@ -1509,20 +1514,15 @@ object InnertubeParser {
         )
     }
 
-    /**
-     * The credit out of a shelf card's subtitle, which reads "Song • Chelsea
-     * Wolfe" rather than just the artist — [parseTwoRowItem] keeps the whole
-     * line because the card shows it as billed, but starting a radio off the
-     * card and carrying that line into [Song.artist] would print the label
-     * everywhere the field is read afterwards: the player, the mini player,
-     * a shared link, a scrobble. Same split as [parseResponsiveListItem]'s
-     * subtitle, so a "Song" or "Single" heading drops out the same way.
-     */
+    /** Fallback for unlinked credits and older cards that still carry a type prefix. */
     fun artistFromSubtitle(subtitle: String): String {
-        val parts = subtitle.split(" • ").map(String::trim).filter { it.isNotBlank() }
+        val parts = subtitle.split('•').map(String::trim).filter { it.isNotBlank() }
+        // A bare credit can itself be a type word. Only interpret labels in a compound line.
+        if (parts.size < 2) return parts.firstOrNull().orEmpty()
         return parts.firstOrNull {
-            it.lowercase() !in TYPE_WORDS && !it.matches(TALLY) && !it.matches(DURATION)
-        } ?: subtitle
+            it.lowercase() !in TYPE_WORDS && !it.matches(TALLY) &&
+                !it.matches(KOREAN_TALLY) && !it.matches(DURATION)
+        }.orEmpty()
     }
 
     /**
@@ -1567,7 +1567,10 @@ object InnertubeParser {
     private val TYPE_WORDS = setOf(
         "song", "video", "album", "single", "ep", "artist",
         "playlist", "podcast", "episode",
+        "노래", "곡", "동영상", "뮤직비디오", "앨범", "싱글", "아티스트",
+        "재생목록", "팟캐스트", "에피소드", "titre", "bài hát", "曲",
     )
+    private val KOREAN_TALLY = Regex("""(?:조회수|재생 횟수|좋아요)\s*[\d.,]+\s*[천만억]?\s*[회개]?""")
     /**
      * Flags a browse card as video content: "50 videos" in a subtitle
      * (instead of "50 songs"), or the word right in a title like
