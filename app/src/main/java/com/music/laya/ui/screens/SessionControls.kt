@@ -25,7 +25,11 @@ import java.util.Date
 // No Activity, controller, URL or grant is retained in the queue.
 internal object VerificationQueue {
     class Request(val provider: LosslessProvider, val switchId: String?, val recover: Boolean) {
-        val deadline = android.os.SystemClock.elapsedRealtime() + 180_000L
+        // Each provider gets its own window when its dialog reaches the front.
+        val deadline by lazy { android.os.SystemClock.elapsedRealtime() + 180_000L }
+        var started = false
+        var original: String? = null
+        var changed = false
     }
 
     private val pending = kotlinx.coroutines.flow.MutableStateFlow<List<Request>>(emptyList())
@@ -61,13 +65,20 @@ internal fun SessionNotificationHost(mediaId: String?, restore: (String) -> Unit
     val enabled = configs.any { it.kind == LosslessSource.kindOf(provider) && it.enabled }
     val context = androidx.compose.ui.platform.LocalContext.current
     key(request) {
-        val original = remember { mediaId }
-        var changed by remember { mutableStateOf(false) }
-        LaunchedEffect(mediaId) { if (original != mediaId) changed = true }
+        LaunchedEffect(request, mediaId) {
+            if (!request.started) {
+                request.started = true
+                request.original = mediaId
+            } else if (request.original != mediaId) {
+                request.changed = true
+            }
+        }
         val latestRestore by rememberUpdatedState(restore)
         val latestId by rememberUpdatedState(mediaId)
         fun finish(success: Boolean) {
-            if (VerificationQueue.finish(request, success) && original != null && !changed &&
+            val original = request.original
+            val inTime = android.os.SystemClock.elapsedRealtime() < request.deadline
+            if (VerificationQueue.finish(request, success && inTime) && original != null && !request.changed &&
                 original == latestId && !AppWireGuard.isBlocked
             ) latestRestore(original)
         }
