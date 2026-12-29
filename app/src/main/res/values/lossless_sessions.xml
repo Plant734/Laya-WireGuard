@@ -12,4 +12,9 @@
     <string name="session_verify">Verify</string>
     <string name="session_history">Toggle recent activity</string>
     <string name="session_all">Renew all</string>
+    <string name="session_verify428">Additional verification required (428)</string>
+    <string name="session_invalid401">Invalid session (401) · verify again</string>
+    <string name="session_expired_time">Session expired</string>
+    <string name="session_busy">Rate limited (429)</string>
+    <string name="session_broker_failure">Temporary server error (%1$s)</string>
 </resources>

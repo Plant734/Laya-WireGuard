@@ -12,4 +12,9 @@
     <string name="session_verify">다시 인증</string>
     <string name="session_history">최근 기록 보기/접기</string>
     <string name="session_all">전체 갱신</string>
+    <string name="session_verify428">서버에서 추가 인증 요청 (428)</string>
+    <string name="session_invalid401">세션 무효 (401) · 다시 인증하세요</string>
+    <string name="session_expired_time">세션 유효기간 만료</string>
+    <string name="session_busy">요청 제한 (429)</string>
+    <string name="session_broker_failure">서버 일시 오류 (%1$s)</string>
 </resources>

@@ -58,7 +58,7 @@ class LosslessSource(
             return null
         } ?: return null
         if (stream.transport != null && !SourceRegistry.host.acceptTransport(stream.url, stream.transport)) return null
-        TrackLog.d(TAG, "  ✓ ${provider.label} ${stream.format.summary} ${stream.url.take(96)}")
+        TrackLog.d(TAG, "  ✓ ${provider.label} ${stream.format.summary}")
         return SourceStream(url = stream.url, format = stream.format)
     }
 

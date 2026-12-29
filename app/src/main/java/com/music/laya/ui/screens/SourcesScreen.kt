@@ -144,6 +144,8 @@ fun SourcesScreen(
     val health = remember { mutableStateMapOf<String, SourceHealth>() }
     val tidalVerified by LosslessProvider.Tidal.session.verified.collectAsStateWithLifecycle()
     val qobuzVerified by LosslessProvider.Qobuz.session.verified.collectAsStateWithLifecycle()
+    val tidalReason by LosslessProvider.Tidal.session.reason.collectAsStateWithLifecycle()
+    val qobuzReason by LosslessProvider.Qobuz.session.reason.collectAsStateWithLifecycle()
     val tidalExpired by LosslessProvider.Tidal.session.expired.collectAsStateWithLifecycle()
     val qobuzExpired by LosslessProvider.Qobuz.session.expired.collectAsStateWithLifecycle()
     val tidalUntil by LosslessProvider.Tidal.session.expiresAtMs.collectAsStateWithLifecycle()
@@ -254,7 +256,7 @@ fun SourcesScreen(
                                         ?: stringResource(R.string.lossless_verified),
                                 )
                                 (if (qobuz) qobuzExpired else tidalExpired) ->
-                                    SourceHealth.Rejected(stringResource(R.string.lossless_verify_expired))
+                                    SourceHealth.Rejected(sessionReason(if (qobuz) qobuzReason else tidalReason))
                                 else -> SourceHealth.Rejected(stringResource(R.string.lossless_verify_on_enable))
                             }
                         } else {

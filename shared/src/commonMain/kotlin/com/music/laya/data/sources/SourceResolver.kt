@@ -346,7 +346,14 @@ object SourceResolver {
                         request,
                         strictLength = target.durationSec != null,
                         requireSharedArtist = target.artist.isNotBlank(),
-                    )?.takeUnless { rejects(it) }?.let { source to it }
+                    )?.takeUnless { stream ->
+                        rejects(stream).also { rejected ->
+                            if (rejected && source is LosslessSource) {
+                                source.provider.session.streams.invalidateCompleted()
+                                TrackLog.d(TAG, "AUTH ${source.provider.label} direct rejected by length check")
+                            }
+                        }
+                    }?.let { source to it }
                 }
             }
             try {
@@ -358,6 +365,7 @@ object SourceResolver {
             }
         }
         // A source still searching when the budget ran out may have it: not a clean miss.
+        if (found == null && !everyoneAnswered) TrackLog.d(TAG, "direct lookup budget exhausted (${DIRECT_BUDGET_MS}ms)")
         val errored = failures.any || (found == null && !everyoneAnswered)
         val (source, stream) = found ?: return DirectAnswer(null, errored = errored)
         TrackLog.d(

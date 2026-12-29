@@ -709,10 +709,13 @@ object StreamResolver {
      */
     fun onPlaybackRefused(url: String, responseCode: Int) {
         if (responseCode !in REFUSAL_CODES) return
+        if (parseUrl(url)?.host?.endsWith("googlevideo.com") != true) {
+            com.music.laya.data.sources.lossless.LosslessProvider.all.forEach { it.session.streams.invalidateCompleted() }
+            return
+        }
         // Only googlevideo's URLs say anything about the client that minted
         // them. A module's stream URL answering 404 is that server's business,
         // and must not bench a YouTube client.
-        if (parseUrl(url)?.host?.endsWith("googlevideo.com") != true) return
         val videoId = InnerTubeXResolver.onRefused(url)
             // The map is a latency cache of a few dozen entries, so finding the
             // way back from a URL costs nothing worth measuring.

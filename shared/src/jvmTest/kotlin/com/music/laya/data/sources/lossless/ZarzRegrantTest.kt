@@ -9,6 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.buildJsonObject
 
 /**
@@ -16,6 +17,51 @@ import kotlinx.serialization.json.buildJsonObject
  * captcha, must not drop the session; one that answers with a challenge must. A retry carries a fresh ticket.
  */
 class ZarzRegrantTest {
+
+    @Test
+    fun repeatedLookupsShareOnlySuccessfulLiveLinks() = runBlocking {
+        var time = 1000L
+        val cache = BrokerStreams("test") { time }
+        var calls = 0
+        suspend fun lookup(id: String) = cache.get(id) {
+            calls++
+            LosslessStream("https://example.invalid/$id", com.music.laya.data.sources.StreamFormat(codec = "flac"))
+        }
+        lookup("a")
+        time += 15000
+        lookup("a")
+        assertEquals(1, calls)
+        lookup("b")
+        assertEquals(2, calls)
+        time += 21000
+        lookup("a")
+        assertEquals(3, calls)
+        cache.clear()
+        lookup("a")
+        assertEquals(4, calls)
+        lookup("short?exp=40")
+        lookup("short?exp=40")
+        assertEquals(6, calls)
+        assertEquals(null, cache.get("missing") { null })
+        assertTrue(lookup("missing") != null)
+    }
+
+    @Test
+    fun concurrentCallersShareOneLookup() = runBlocking {
+        val cache = BrokerStreams("test")
+        val count = AtomicInteger()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        suspend fun lookup() = cache.get("same") {
+            count.incrementAndGet()
+            release.await()
+            LosslessStream("https://example.invalid/a", com.music.laya.data.sources.StreamFormat(codec = "flac"))
+        }
+        val a = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { lookup() }
+        val b = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { lookup() }
+        release.complete(Unit)
+        assertEquals(a.await(), b.await())
+        assertEquals(1, count.get())
+    }
 
     private val store = mutableMapOf<String, String?>()
 
@@ -132,6 +178,8 @@ class ZarzRegrantTest {
         val refused = runBlocking { runCatching { session.post("/dl/tid", buildJsonObject {}) }.exceptionOrNull() }
         assertIs<VerificationRequired>(refused)
         assertEquals(1, downloads.get())
+        assertEquals("verify428", session.reason.value)
+        assertEquals("verify428", ZarzSession("regrant-no@1", base) { "test" }.reason.value)
         assertFalse(session.verified.value)
         assertTrue(session.expired.value)
     }
