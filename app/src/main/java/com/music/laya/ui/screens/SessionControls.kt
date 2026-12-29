@@ -21,27 +21,88 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-@Composable
-internal fun SessionNotificationHost() {
-    val requested by LosslessRenewLink.requested.collectAsStateWithLifecycle()
-    if (requested) {
-        val pending = remember { LosslessProvider.all.filter { it.session.expired.value } }
-        VerificationQueue(pending) { LosslessRenewLink.requested.value = false }
+// Main-thread entry points (source switch, player, notification and session controls).
+// No Activity, controller, URL or grant is retained in the queue.
+internal object VerificationQueue {
+    class Request(val provider: LosslessProvider, val switchId: String?, val recover: Boolean) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 180_000L
+    }
+
+    private val pending = kotlinx.coroutines.flow.MutableStateFlow<List<Request>>(emptyList())
+    val requests: kotlinx.coroutines.flow.StateFlow<List<Request>> get() = pending
+
+    fun add(provider: LosslessProvider, switchId: String? = null) {
+        if (pending.value.none { it.provider == provider }) {
+            pending.value += Request(provider, switchId, provider.session.expired.value)
+        }
+    }
+
+    fun finish(request: Request, success: Boolean): Boolean {
+        if (pending.value.firstOrNull() !== request) return false
+        pending.value = pending.value.drop(1)
+        if (!success) request.switchId?.let { SourceRegistry.setEnabled(it, false) }
+        return success && request.recover
     }
 }
 
 @Composable
-private fun VerificationQueue(queue: List<LosslessProvider>, done: () -> Unit) {
-    var index by remember(queue) { mutableIntStateOf(0) }
-    val provider = queue.getOrNull(index)
-    if (provider == null) {
-        LaunchedEffect(Unit) { done() }
-    } else key(provider.id) {
-        LosslessVerifyDialog(provider) {
-            if (provider.session.verified.value) index++ else done()
+internal fun SessionNotificationHost(mediaId: String?, restore: (String) -> Unit) {
+    val requested by LosslessRenewLink.requested.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) {
+        if (requested) {
+            LosslessProvider.all.filter { it.session.expired.value }.forEach { VerificationQueue.add(it) }
+            LosslessRenewLink.requested.value = false
+        }
+    }
+    val queue by VerificationQueue.requests.collectAsStateWithLifecycle()
+    val request = queue.firstOrNull() ?: return
+    val provider = request.provider
+    val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
+    val enabled = configs.any { it.kind == LosslessSource.kindOf(provider) && it.enabled }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    key(request) {
+        val original = remember { mediaId }
+        var changed by remember { mutableStateOf(false) }
+        LaunchedEffect(mediaId) { if (original != mediaId) changed = true }
+        val latestRestore by rememberUpdatedState(restore)
+        val latestId by rememberUpdatedState(mediaId)
+        fun finish(success: Boolean) {
+            if (VerificationQueue.finish(request, success) && original != null && !changed &&
+                original == latestId && !AppWireGuard.isBlocked
+            ) latestRestore(original)
+        }
+        if (!enabled || AppWireGuard.isBlocked) {
+            LaunchedEffect(Unit) {
+                if (AppWireGuard.isBlocked) android.widget.Toast.makeText(
+                    context, R.string.session_blocked, android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                finish(false)
+            }
+        } else {
+            LaunchedEffect(request) {
+                delay((request.deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                finish(false)
+                android.widget.Toast.makeText(context, R.string.session_timeout, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            LosslessVerifyDialog(provider) { finish(provider.session.verified.value) }
         }
     }
 }
+
+@Composable
+internal fun PlayerVerificationAction(modifier: Modifier = Modifier) {
+    val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
+    val pending = mutableListOf<LosslessProvider>()
+    for (provider in LosslessProvider.all) {
+        val expired by provider.session.expired.collectAsStateWithLifecycle()
+        if (expired && configs.any { it.kind == LosslessSource.kindOf(provider) && it.enabled }) pending.add(provider)
+    }
+    if (pending.isEmpty()) return
+    FilledTonalButton(onClick = { pending.forEach { VerificationQueue.add(it) } }, modifier = modifier) {
+        Text(stringResource(R.string.session_player_verify, pending.joinToString { it.label }))
+    }
+}
+
 
 private fun stamp(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
 
@@ -57,6 +118,8 @@ internal fun sessionReason(value: String): String = when (value) {
 @Composable
 private fun status(value: String): String = when (value) {
     "verify428", "invalid401", "expired" -> sessionReason(value)
+    "no_match" -> stringResource(R.string.session_no_match)
+    "search_failed" -> stringResource(R.string.session_search_failed)
     "HTTP 429" -> stringResource(R.string.session_busy)
     "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504" -> stringResource(R.string.session_broker_failure, value)
     "renewed", "granted", "verified" -> stringResource(R.string.session_ok)
@@ -75,7 +138,6 @@ internal fun SessionControls() {
     if (active.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var queue by remember { mutableStateOf(emptyList<LosslessProvider>()) }
     val scope = rememberCoroutineScope()
     fun renew(providers: List<LosslessProvider>) {
         if (busy || AppWireGuard.isBlocked) return
@@ -87,13 +149,12 @@ internal fun SessionControls() {
                     if (p.session.verified.value) p.session.renewNow()
                     if (p.session.expired.value) checks.add(p)
                 }
-                queue = checks
+                checks.forEach { VerificationQueue.add(it) }
             } finally {
                 busy = false
             }
         }
     }
-    if (queue.isNotEmpty()) VerificationQueue(queue) { queue = emptyList() }
     TextButton(onClick = { expanded = true }, modifier = Modifier.padding(horizontal = 12.dp)) {
         Text(stringResource(R.string.session_manage))
     }
@@ -110,7 +171,8 @@ internal fun SessionControls() {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 active.forEach { p ->
                     key(p.id) {
-                        val end by p.session.expiresAtMs.collectAsStateWithLifecycle()
+                        val blockedUntil by p.session.blockedUntil.collectAsStateWithLifecycle()
+                    val end by p.session.expiresAtMs.collectAsStateWithLifecycle()
                         val reason by p.session.reason.collectAsStateWithLifecycle()
                         val valid by p.session.verified.collectAsStateWithLifecycle()
                         val events by p.session.events.collectAsStateWithLifecycle()
@@ -119,6 +181,7 @@ internal fun SessionControls() {
                         Text(p.label, style = MaterialTheme.typography.titleMedium)
                         Text(when {
                             !valid -> sessionReason(reason)
+                        blockedUntil > now -> stringResource(R.string.session_limited_until, stamp(blockedUntil))
                             expires == null -> stringResource(R.string.session_ok)
                             expires <= now -> stringResource(R.string.session_retry)
                             else -> stringResource(R.string.session_until, stamp(expires), (expires - now + 59999) / 60000)
@@ -134,7 +197,7 @@ internal fun SessionControls() {
                             TextButton(onClick = { renew(listOf(p)) }, enabled = valid && !busy && !AppWireGuard.isBlocked) {
                                 Text(stringResource(R.string.session_refresh))
                             }
-                            TextButton(onClick = { queue = listOf(p) }, enabled = !busy && !AppWireGuard.isBlocked) {
+                            TextButton(onClick = { VerificationQueue.add(p) }, enabled = !busy && !AppWireGuard.isBlocked) {
                                 Text(stringResource(R.string.session_verify))
                             }
                         }

@@ -65,6 +65,50 @@ class ZarzRegrantTest {
 
     private val store = mutableMapOf<String, String?>()
 
+    @Test
+    fun completedLinkGetsFullHandoffWindow() = runBlocking {
+        var time = 0L
+        var requests = 0
+        val cache = BrokerStreams("slow") { time }
+        suspend fun lookup() = cache.get("same") {
+            requests++
+            time += 10_000
+            LosslessStream("https://example.invalid/song", com.music.laya.data.sources.StreamFormat(codec = "flac"))
+        }
+        lookup()
+        time += 26_624
+        lookup()
+        assertEquals(1, requests)
+        time += 8_376
+        lookup()
+        assertEquals(2, requests)
+    }
+
+    @Test
+    fun retryAfterFormats() {
+        assertEquals(121_000L, retryDeadline("120", 1000L))
+        assertEquals(61_000L, retryDeadline(null, 1000L))
+        assertEquals(61_000L, retryDeadline("-2", 1000L))
+        assertEquals(120_000L, retryDeadline("Thu, 01 Jan 1970 00:02:00 GMT", 1000L))
+    }
+
+    @Test
+    fun rateLimitPreservesAuthenticationAndIsProviderScoped() = broker(true) { base, downloads, _ ->
+        held("limited")
+        held("other")
+        val session = ZarzSession("limited@1", base) { "test" }
+        val other = ZarzSession("other@1", base) { "test" }
+        runBlocking {
+            repeat(2) {
+                assertIs<ProviderLimited>(runCatching { session.get("/limited") }.exceptionOrNull())
+            }
+            assertEquals(1, downloads.get())
+            assertTrue(session.verified.value)
+            assertFalse(session.expired.value)
+            other.checkLimit()
+        }
+    }
+
     private fun broker(grantsAgain: Boolean, block: (base: String, downloads: AtomicInteger, tickets: MutableList<String>) -> Unit) {
         LosslessStore.read = { store[it] }
         LosslessStore.write = { k, v -> store[k] = v }
@@ -76,6 +120,11 @@ class ZarzRegrantTest {
             val bytes = body.toByteArray()
             ex.sendResponseHeaders(code, bytes.size.toLong())
             ex.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/limited") { ex ->
+            downloads.incrementAndGet()
+            ex.responseHeaders.add("Retry-After", "120")
+            reply(ex, 429, "{}")
         }
         server.createContext("/dl/tid") { ex ->
             tickets += ex.requestHeaders.getFirst("X-Zarz-Ticket").orEmpty()

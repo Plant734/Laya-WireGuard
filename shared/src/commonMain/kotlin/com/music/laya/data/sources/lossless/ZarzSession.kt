@@ -54,6 +54,24 @@ class VerificationRequired(val url: String = "") : Exception("Verification requi
 
 class ZarzException(message: String) : Exception(message)
 
+internal class ProviderLimited : Exception("Rate limited (HTTP 429)")
+
+// Retry-After may be delta seconds or an IMF-fixdate. No polling while blocked.
+internal fun retryDeadline(header: String?, now: Long): Long {
+    val value = header?.trim().orEmpty()
+    value.toLongOrNull()?.takeIf { it >= 0 }?.let {
+        return now + it.coerceAtMost((Long.MAX_VALUE - now) / 1000) * 1000
+    }
+    val parts = value.split(' ')
+    if (parts.size == 6 && parts.last() == "GMT") {
+        val months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(' ')
+        val month = (months.indexOf(parts[2]) + 1).toString().padStart(2, '0')
+        runCatching { Instant.parse("${parts[3]}-$month-${parts[1]}T${parts[4]}Z") }
+            .getOrNull()?.let { return maxOf(now, it.toEpochMilliseconds()) }
+    }
+    return now + 60_000L
+}
+
 /**
  * A signed session with the `api.zarz.moe` broker the SpotiFLAC / Mornye Tidal and Qobuz
  * extensions stream through (LGPL-3.0, github.com/mornyeapp/Mornye — `signed_session/`).
@@ -109,6 +127,22 @@ class ZarzSession(
     val reason: StateFlow<String> get() = _reason
     internal val streams = BrokerStreams(appVersion)
     internal fun usableNow() = record.usable(Clock.System.now())
+    private val _blockedUntil = MutableStateFlow(0L)
+    val blockedUntil: StateFlow<Long> get() = _blockedUntil
+
+    internal fun checkLimit() {
+        if (Clock.System.now().toEpochMilliseconds() < _blockedUntil.value) throw ProviderLimited()
+    }
+
+    internal fun limit(header: String?): Nothing {
+        val deadline = retryDeadline(header, Clock.System.now().toEpochMilliseconds())
+        _blockedUntil.update { maxOf(it, deadline) }
+        note("HTTP 429")
+        throw ProviderLimited()
+    }
+
+    internal fun reportLookup(event: String) = note(event)
+
     private val tickets = MutableStateFlow(0L)
     private val lastTicket = MutableStateFlow(0L)
     private fun diagnostic(event: String, snapshot: Record = record) {
@@ -342,6 +376,7 @@ class ZarzSession(
     suspend fun get(path: String): JsonObject = call("GET", path, null) { emptyMap() }
 
     private suspend fun call(method: String, path: String, text: String?, headers: suspend () -> Map<String, String>): JsonObject {
+        checkLimit()
         refresh(onlyIfDue = true)
         var rotationRetried = false
         var providerRetries = 0
@@ -358,7 +393,9 @@ class ZarzSession(
                 throw VerificationRequired()
             }
             // A nested ticket request may rotate the session. Never send a stale signature.
+            checkLimit()
             val extra = headers()
+            checkLimit()
             if (current != record) {
                 if (rotationRetried) throw ZarzException("Session changed during ticket lookup")
                 rotationRetried = true
@@ -378,7 +415,8 @@ class ZarzSession(
                 if (response.code in 200..299) lastTicket.value = Clock.System.now().toEpochMilliseconds()
                 diagnostic("ticket-http=${response.code}", current)
             }
-            if (response.code == 429 || response.code in 500..599) note("HTTP ${response.code}")
+            if (response.code == 429) limit(response.header("Retry-After"))
+            if (response.code in 500..599) note("HTTP ${response.code}")
             val error = runCatching { parse(response) }.getOrNull()
             val code = error?.str("code")?.uppercase().orEmpty()
             val origin = error?.str("origin")?.lowercase().orEmpty()

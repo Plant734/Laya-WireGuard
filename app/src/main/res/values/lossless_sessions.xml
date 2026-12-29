@@ -17,4 +17,9 @@
     <string name="session_expired_time">Session expired</string>
     <string name="session_busy">Rate limited (429)</string>
     <string name="session_broker_failure">Temporary server error (%1$s)</string>
+    <string name="session_player_verify">Verify %1$s</string>
+    <string name="session_timeout">Verification timed out. Please try again.</string>
+    <string name="session_no_match">No matching track</string>
+    <string name="session_search_failed">Track search failed</string>
+    <string name="session_limited_until">Rate limited until %1$s</string>
 </resources>
