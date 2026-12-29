@@ -101,6 +101,7 @@ object LosslessReminderAlarms {
             .setContentTitle(context.getString(R.string.session_action_needed))
             .setContentText(pending.joinToString { it.label })
             .setOnlyAlertOnce(true)
+            .addAction(R.drawable.ic_notification_logo, context.getString(R.string.session_verify), open)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

@@ -69,7 +69,10 @@ class SharedCalls<T>(
      * lets a caller arriving mid-flight wait on it instead of starting a
      * second copy.
      */
-    private class Pending<T>(val work: Deferred<Result<T>>, val startedAtMs: Long)
+    private class Pending<T>(val work: Deferred<Result<T>>, val startedAtMs: Long) {
+        @kotlin.concurrent.Volatile var completedAtMs: Long? = null
+        val ttlStart: Long get() = completedAtMs ?: startedAtMs
+    }
 
     private val entries = ConcurrentMap<String, Pending<T>>()
 
@@ -82,14 +85,26 @@ class SharedCalls<T>(
     private val lock = Mutex()
 
     suspend fun get(key: String, describe: () -> String, produce: suspend () -> Result<T>): Result<T> {
+        return getTimed(key, describe, false, produce)
+    }
+
+    // Only broker links opt in. Other modules retain request-start TTL semantics.
+    internal suspend fun getTimed(
+        key: String, describe: () -> String, fromCompletion: Boolean, produce: suspend () -> Result<T>,
+    ): Result<T> {
         val entry = lock.withLock {
-            val live = entries[key]?.takeIf { it.work.isActive || now() - it.startedAtMs < ttlMs }
+            val live = entries[key]?.takeIf { it.work.isActive || now() - it.ttlStart < ttlMs }
             if (live != null) {
                 log(describe() + if (live.work.isActive) " — ALREADY RUNNING" else " — CACHE HIT")
                 live
             } else {
                 if (entries.size >= MAX_ENTRIES) prune()
-                Pending(scope.async { produce() }, now()).also { entries[key] = it }
+                val work = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) { produce() }
+                Pending(work, now()).also { pending ->
+                    if (fromCompletion) work.invokeOnCompletion { pending.completedAtMs = now() }
+                    entries[key] = pending
+                    work.start()
+                }
             }
         }
         return entry.work.await().also { result ->
@@ -135,7 +150,7 @@ class SharedCalls<T>(
         // dropping it here would not cancel it, only hide it from the next
         // caller — who would then start a second copy of work already in
         // flight, which is the one thing this class exists to prevent.
-        removeWhere { !it.work.isActive && at - it.startedAtMs >= ttlMs }
+        removeWhere { !it.work.isActive && at - it.ttlStart >= ttlMs }
         if (entries.size >= MAX_ENTRIES) {
             entries.entries
                 .filterNot { it.value.work.isActive }

@@ -423,7 +423,6 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.DARK -> true
             }
             LayaTheme(darkTheme = darkTheme, systemFont = systemFont) {
-                com.music.laya.ui.screens.SessionNotificationHost()
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for Laya, is a page that
                 // paints no background of its own. Everywhere a page is not
@@ -1072,6 +1071,15 @@ private fun LayaApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
+    com.music.laya.ui.screens.SessionNotificationHost(player.song?.videoId) { id ->
+        val current = player.song
+        if (controller != null && current != null && current.videoId == id && current.localUri == null &&
+            controller.currentMediaItem?.mediaId == id && controller.isPlaying &&
+            !player.isQualityUpgraded && id !in OriginalVersion.pinned.value &&
+            id !in NerdStats.racingLossless.value && playingYouTubesOwn(id, controller) &&
+            AppSettings.effectiveAudioQuality == com.music.laya.data.settings.AudioQuality.LOSSLESS
+        ) controller.upgradeQuality()
+    }
     // Whether Spotify's Liked Songs has the playing song: fills the heart when it does (spotifyLikes, above).
     LaunchedEffect(player.song?.videoId, spotifyLikes) {
         if (spotifyLikes) player.song?.takeIf { it.localUri == null }?.let { SpotifyAccount.checkLiked(it) }
@@ -4271,6 +4279,7 @@ private fun LayaApp(
                         .onSizeChanged { floatingBarsHeight.intValue = it.height },
                 ) {
                     QueueActionNoticeHost(queueNotice)
+                    if (player.song != null) com.music.laya.ui.screens.PlayerVerificationAction()
                     // Liquid glass replaces the two stacked bars with the single
                     // component they are stacked to imitate: the now playing
                     // controls dock into the tab bar rather than riding above it,
@@ -4317,6 +4326,7 @@ private fun LayaApp(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     QueueActionNoticeHost(queueNotice)
+                    if (player.song != null) com.music.laya.ui.screens.PlayerVerificationAction()
                     player.song?.let { song ->
                         CompositionLocalProvider(LocalMiniAutoMixArtwork provides miniAutoMixArtwork) {
                         MiniPlayer(
@@ -4483,6 +4493,9 @@ private fun LayaApp(
                 ) {
                     CompositionLocalProvider(LocalPlayerDock provides activeDock) {
                         nowPlaying(playerSong)
+                        com.music.laya.ui.screens.PlayerVerificationAction(
+                            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 48.dp),
+                        )
                     }
                 }
             }

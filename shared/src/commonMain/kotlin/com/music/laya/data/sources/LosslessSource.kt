@@ -34,8 +34,21 @@ class LosslessSource(
         if (provider.session.verified.value) SourceHealth.Ok("Verified") else SourceHealth.Rejected("Verifies when turned on")
 
     override suspend fun search(query: String, limit: Int, waitForAll: Boolean, request: StreamRequest?): List<Song> {
-        if (!provider.session.verified.value) return emptyList()
-        return provider.search(query, limit).map { track ->
+        if (!provider.session.verified.value) throw VerificationRequired()
+        provider.session.checkLimit()
+        val results = try {
+            // A signed catalogue error can be caught inside the provider's public fallback.
+            // Preserve the broker's rate-limit state even if that fallback returns no rows.
+            provider.search(query, limit).also { provider.session.checkLimit() }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException || e is VerificationRequired ||
+                e is com.music.laya.data.sources.lossless.ProviderLimited) throw e
+            provider.session.checkLimit()
+            if (e.message?.contains("HTTP 429") == true) provider.session.limit(null)
+            provider.session.reportLookup("search_failed")
+            throw e
+        }
+        return results.map { track ->
             Song(
                 videoId = SourceRegistry.trackKey(config.id, track.id),
                 title = track.title,

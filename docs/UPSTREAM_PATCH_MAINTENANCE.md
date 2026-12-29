@@ -39,9 +39,25 @@
 | P31 | 인증 상태 분리 | 실제 만료, 세션 무효(401), 추가 인증(428), 통신 및 서버 장애를 구분한다. |
 | P32 | 인증 진단 | AUTH에 세션 경과·잔여 시간, 티켓 요청 통계와 네트워크 전환 세대를 기록한다. |
 
+### P30 보완, P39 및 P53~P59 재적용 · 2026-12-30
+
+| 번호 | 동작 | 적용 위치와 보존 조건 |
+|---|---|---|
+| P30 보완 | 완료한 링크를 35초 동안 공유 | SharedCalls.getTimed의 완료 기준은 BrokerStreams만 사용한다. 세션 변경 및 URL 만료 여유 검사를 유지한다. |
+| P39 | 직접 탐색 중 매칭된 무손실 후보 보존 | SourceResolver.directStream에서 12초 시점에 즉시 쓸 수 있는 결과가 없으면 이미 길이 검증 중인 무손실 후보에만 최대 2초를 더 준다. 호출자의 제한, 취소, 순위, 길이 검사를 유지한다. |
+| P53 | 인증 요청 통합 | SessionControls.VerificationQueue에서 소스 설정, 플레이어, 알림 요청을 공급자별로 합쳐 한 번에 한 창만 표시한다. |
+| P54 | 인증 후 현재 곡 복구 | MainActivity에서 재생 중인 동일 YouTube 곡에 한해 upgradeQuality를 호출한다. 원본 고정, 로컬 곡, 음질 제한, 이미 업그레이드 중인 곡은 제외한다. |
+| P55 | 인증 바로가기 | 미니 및 전체 플레이어, LosslessReminderAlarms 알림에 버튼을 추가한다. 기존 LosslessVerifyDialog와 WireGuard 경로를 사용한다. |
+| P56 | 결과 대기 및 취소 | 인증 대기는 최대 180초이며 재생은 중단하지 않는다. 취소·시간 초과 시 복구하지 않고 신규 등록은 스위치를 원복한다. |
+| P57 | 중복 복구 방지 | 대기열 맨 앞의 동일 요청만 한 번 완료한다. 오래된 콜백은 무시하고 실패 시 인증 창을 자동 반복하지 않는다. |
+| P58 | 공급자별 429 대기 | ZarzSession의 서명된 요청에서 Retry-After 초 또는 GMT 날짜를 반영한다. LosslessSource는 다음 검색 전에 대기를 확인한다. 공개 검색에서 상태 코드만 전달되면 기본값을 적용한다. 누락·오류 시 60초 대기한다. 인증은 보존하고 다른 공급자와 YouTube는 계속 사용한다. |
+| P59 | 오류와 음원 없음 구분 | LosslessSource와 SourceResolver에서 미인증·검색 오류를 무매칭과 구별한다. SessionControls에서 인증 사유, 제한 시각, 서버·검색 오류와 무매칭 내역을 표시한다. |
+
+서버의 추가 인증 요구와 일회용 티켓 정책을 유지한다. 앱의 누적 티켓 수는 진단용이며 서버의 잔여 할당량으로 해석하지 않는다.
+
 ### P30~P32 재적용 및 검증
 
-1. 공유 모듈의 `BrokerStreams.kt`, `LosslessProviders.kt`, `ZarzSession.kt`에서 동일 세션의 같은 곡 조회를 공유한다. 완료 링크 보관은 요청 시작 후 최대 35초다. 세션 변경, 재생 주소 거절(`StreamResolver.kt`), 길이 검사 거절(`SourceResolver.kt`) 시 재사용을 막는다. 인증 세션과 티켓의 서버 정책을 유지한다.
+1. 공유 모듈의 `BrokerStreams.kt`, `LosslessProviders.kt`, `ZarzSession.kt`에서 동일 세션의 같은 곡 조회를 공유한다. 완료 링크 보관은 응답 완료 후 최대 35초다. 세션 변경, 재생 주소 거절(`StreamResolver.kt`), 길이 검사 거절(`SourceResolver.kt`) 시 재사용을 막는다. 인증 세션과 티켓의 서버 정책을 유지한다.
 2. `SourcesScreen.kt`, `SessionControls.kt`, 기본·한국어 `lossless_sessions.xml`에서 인증 사유를 구분한다. 428로 재인증이 확정되면 기존 사용자 확인 절차를 따른다. `ZarzRegrantTest`로 동시 요청, 재사용 만료, 428 복원을 검사한다.
 3. `LayaApplication.kt`의 네트워크 변경 카운터와 WireGuard 상태, `LosslessSource.kt`의 주소 생략을 유지한다. 티켓 수와 마지막 성공은 앱 프로세스 기준이다. 발급 시각이 없는 기존 세션의 경과 시간은 null이다. AUTH 로그에 IP·URL·티켓·비밀값을 남기지 않는다.
 4. 실기기에서 동일 곡 사전 탐색과 재검색 시 AUTH CACHE HIT 또는 ALREADY RUNNING, 티켓 요청 횟수, 시간 제한과 길이 거절 사유를 비교한다.
@@ -83,7 +99,7 @@
 1. 작업 트리가 깨끗한지 확인하고 기존 main SHA, 릴리스 태그, APK 인증서 지문 및 기존 upstream SHA를 기록한다. 기존 릴리스와 서명 키는 보존한다.
 2. upstream remote를 확인한다. 없으면 `git remote add upstream https://github.com/impin2rex/Laya.git`. `git fetch upstream --tags` 후 새 태그와 커밋을 확인한다.
 3. `git switch main`, `git pull --ff-only`, `git switch -c upgrade/laya-NEW_VERSION`. 기존 기준과 커스텀 기준의 차이를 `git diff OLD_UPSTREAM OLD_CUSTOM` 및 `git log OLD_UPSTREAM..OLD_CUSTOM`로 확보한다.
-4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P32의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
+4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P32, P39, P53~P59의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
 5. `git diff --check`, `git status`, 새 upstream 대비 diff 및 아래 파일 목록을 검토한다. 파일 이동/삭제 시 대체 구현을 기록한다. 새 문자열과 의존성/API 변경을 검토한다.
 6. `./gradlew :app:testDevDebugUnitTest` 및 저장소의 일반 Check/TV CI를 실행한다. 새 버전에서 task 이름이 바뀌면 대응 task 사용. WireGuard 수동 workflow로 실제 서명된 DevBenchmark 빌드를 수행한다. PR CI 성공만으로 서명/네이티브 동작을 보장하지 않는다.
 7. APK마다 aapt/apkanalyzer로 package/version 확인, unzip -l로 ABI별 libmorphewireguard.so 확인, apksigner verify --print-certs로 이전 APK와 인증서 비교, SHA256SUMS 검증.
@@ -125,6 +141,9 @@
 - [ ] P30 동일 곡 중복 요청·세션 변경·만료·재생 거절 시 캐시 확인
 - [ ] P31 만료와 401/428 구분, 일시 장애 시 인증 보존 확인
 - [ ] P32 AUTH 통계·네트워크 전환·민감 정보 제외 확인
+- [ ] P30·P39 ZarzRegrantTest와 실기기 로그에서 느린 링크의 재사용 및 길이 거절, 탐색 취소 확인
+- [ ] P53~P57 428 후 알림과 플레이어 버튼 중복 탭, 인증 성공·취소·180초 대기, 곡 변경, 원본 고정, WireGuard 차단 및 두 공급자 순차 인증 확인
+- [ ] P58·P59 429 대기 중 반복 호출 억제, 다른 공급자 독립성, 5xx·검색 실패·무매칭 구분 확인
 - [ ] 기존 APK 위에 설치, 설정/계정/소스 순서/기록 유지 확인
 - [ ] Wi-Fi/모바일 전환, WireGuard egress/DNS 및 실패 시 직접 연결 방지
 - [ ] YouTube, HiRes-Nightly FLAC, Tidal/Qobuz, 다운로드, Spotify/Discord 로그인

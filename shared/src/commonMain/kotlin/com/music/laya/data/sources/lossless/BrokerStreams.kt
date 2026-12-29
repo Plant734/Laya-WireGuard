@@ -21,7 +21,7 @@ internal class BrokerStreams(private val name: String, private val now: () -> Lo
     fun invalidateCompleted() = calls.clearCompleted()
 
     suspend fun get(track: String, fetch: suspend () -> LosslessStream?): LosslessStream? {
-        val result = calls.get(track, { "AUTH $name same-track" }) {
+        val result = calls.getTimed(track, { "AUTH $name same-track" }, fromCompletion = true) {
             runCatching { fetch() ?: throw NoStream() }
         }
         val stream = result.getOrElse { if (it is NoStream) return null else throw it }

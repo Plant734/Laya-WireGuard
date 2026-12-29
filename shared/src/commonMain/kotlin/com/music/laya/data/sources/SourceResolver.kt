@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
@@ -338,6 +339,9 @@ object SourceResolver {
         // waited on in turn for up to [DIRECT_BUDGET_MS]; past that the best-ranked answer already
         // in hand plays rather than YouTube.
         val found = coroutineScope {
+            // Give a matched lossless copy a bounded chance to finish length validation.
+            // Never extend catalogue lookup or bypass the caller's rejection check.
+            val validating = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
             val running = sources.map { source ->
                 async(failures) {
                     matchAndStream(
@@ -347,12 +351,17 @@ object SourceResolver {
                         strictLength = target.durationSec != null,
                         requireSharedArtist = target.artist.isNotBlank(),
                     )?.takeUnless { stream ->
-                        rejects(stream).also { rejected ->
-                            if (rejected && source is LosslessSource) {
+                        if (source is LosslessSource) validating.update { it + source.configId }
+                        val rejected = try {
+                            rejects(stream)
+                        } finally {
+                            if (source is LosslessSource) validating.update { it - source.configId }
+                        }
+                        if (rejected && source is LosslessSource) {
                                 source.provider.session.streams.invalidateCompleted()
                                 TrackLog.d(TAG, "AUTH ${source.provider.label} direct rejected by length check")
-                            }
                         }
+                        rejected
                     }?.let { source to it }
                 }
             }
@@ -360,6 +369,13 @@ object SourceResolver {
                 withTimeoutOrNull(DIRECT_BUDGET_MS) {
                     running.firstNotNullOfOrNull { it.await() }.also { everyoneAnswered = it == null }
                 } ?: running.firstNotNullOfOrNull { if (it.isCompleted && !it.isCancelled) it.await() else null }
+                    ?: validating.value.takeIf { it.isNotEmpty() }?.let { ids ->
+                        TrackLog.d(TAG, "direct: waiting for matched lossless validation")
+                        withTimeoutOrNull(2_000L) {
+                            sources.indices.filter { sources[it].configId in ids }
+                                .firstNotNullOfOrNull { running[it].await() }
+                        }
+                    }
             } finally {
                 running.forEach { it.cancel() }
             }
@@ -1208,6 +1224,7 @@ object SourceResolver {
             return streamBest(source, matches, target, request)
         }
         // Named: a silent miss read in the log exactly like a source never asked.
+        if (source is LosslessSource) source.provider.session.reportLookup("no_match")
         TrackLog.d(TAG, "${source.displayName} has no match for '${target.title}' by '${target.artist}'")
         return null
     }

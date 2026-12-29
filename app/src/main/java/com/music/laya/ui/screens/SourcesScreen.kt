@@ -27,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import com.music.laya.auth.LosslessVerifyDialog
 import com.music.laya.data.sources.LosslessSource
 import com.music.laya.data.sources.lossless.LosslessProvider
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -150,14 +149,6 @@ fun SourcesScreen(
     val qobuzExpired by LosslessProvider.Qobuz.session.expired.collectAsStateWithLifecycle()
     val tidalUntil by LosslessProvider.Tidal.session.expiresAtMs.collectAsStateWithLifecycle()
     val qobuzUntil by LosslessProvider.Qobuz.session.expiresAtMs.collectAsStateWithLifecycle()
-    // The source being verified, and its row: closed without a session, the switch goes back off.
-    var verifying by remember { mutableStateOf<Pair<LosslessProvider, String>?>(null) }
-    verifying?.let { (provider, configId) ->
-        LosslessVerifyDialog(provider) {
-            if (!provider.session.verified.value) SourceRegistry.setEnabled(configId, false)
-            verifying = null
-        }
-    }
     val losslessOutput by LosslessOutput.state.collectAsStateWithLifecycle()
 
     // Every source that has a server to reach is probed, so an addon gets a
@@ -290,7 +281,7 @@ fun SourcesScreen(
                                     SourceRegistry.setEnabled(config.id, enabled)
                                     if (config.kind.isLossless) {
                                         LosslessSource.toggled(enabled, LosslessSource.providerFor(config.kind))
-                                            ?.let { verifying = it to config.id }
+                                            ?.let { VerificationQueue.add(it, config.id) }
                                     }
                                 }
                             })

@@ -17,4 +17,9 @@
     <string name="session_expired_time">세션 유효기간 만료</string>
     <string name="session_busy">요청 제한 (429)</string>
     <string name="session_broker_failure">서버 일시 오류 (%1$s)</string>
+    <string name="session_player_verify">%1$s 인증하기</string>
+    <string name="session_timeout">인증 대기 시간이 끝났습니다. 다시 시도해 주세요.</string>
+    <string name="session_no_match">일치하는 음원 없음</string>
+    <string name="session_search_failed">음원 검색 실패</string>
+    <string name="session_limited_until">요청 제한 · %1$s 이후 재시도 가능</string>
 </resources>
