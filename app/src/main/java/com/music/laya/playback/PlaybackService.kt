@@ -3167,8 +3167,16 @@ class PlaybackService : MediaLibraryService() {
         refreshCustomLayouts()
     }
 
+    private fun autoplayRoomFor(queue: ExoPlayer, party: ListenTogether.State, videoId: String): Int {
+        // Party broadcasts can lag the server. Prefer its count when available.
+        partyAutoplayWaiting(party, videoId)?.let { return (MAX_QUEUED_AUTOPLAY - it).coerceAtLeast(0) }
+        val upcoming = queue.currentMediaItemIndex + 1 until queue.mediaItemCount
+        val suggestions = upcoming.count { queue.getMediaItemAt(it).queueTier == QueueTier.AUTOPLAY }
+        return autoplayRoom(upcoming.count(), suggestions, party.inParty)
+    }
+
     /**
-     * Tops the queue back up to [MAX_QUEUED_AUTOPLAY] AutoPlay-suggested tracks
+     * Tops up to 25 suggestions alone or 10 behind other upcoming tracks
      * ahead of whatever is currently playing. Run on every track change rather
      * than only once the queue runs dry, so a freshly played suggestion is
      * replaced by a new one appended after the ones still waiting instead of
@@ -3188,19 +3196,13 @@ class PlaybackService : MediaLibraryService() {
         }
         val current = exoPlayer.currentMediaItem?.toSong() ?: return
         if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += current
-        // In a party the server's queue is the one being topped up, and this
-        // player's copy of it lags behind by however long reconcile is held off
-        // — read from the copy, a batch that had already landed counted as
-        // missing and the same station was sent again.
-        val queuedAutoplay = partyAutoplayWaiting(party, current.videoId)
-            ?: (exoPlayer.currentMediaItemIndex + 1 until exoPlayer.mediaItemCount)
-                .count { exoPlayer.getMediaItemAt(it).fromAutoplay }
-        val needed = MAX_QUEUED_AUTOPLAY - queuedAutoplay
+        val needed = autoplayRoomFor(exoPlayer, party, current.videoId)
         if (needed <= 0) return
         if (autoplaySeed == current.videoId) return
         autoplaySeed = current.videoId
         autoplayLoadJob = scope.launch {
-            var remaining = needed
+            var radioSeed = current
+            var extraBatches = 2
             var emptyRefreshesRemaining = MAX_AUTOPLAY_EMPTY_REFRESHES
             while (isActive) {
                 val activePlayer = player ?: return@launch
@@ -3220,7 +3222,9 @@ class PlaybackService : MediaLibraryService() {
                 } else {
                     queueSongs
                 }
-                val result = loadAutoplayTracks(existing, current, remaining)
+                val remaining = autoplayRoomFor(activePlayer, activeParty, current.videoId)
+                if (remaining == 0) return@launch
+                val result = loadAutoplayTracks(existing, radioSeed, remaining)
                 val resolved = result.getOrElse {
                     TrackLog.w(
                         "Laya",
@@ -3263,13 +3267,24 @@ class PlaybackService : MediaLibraryService() {
                         // snapshot the batch was picked against.
                         val queuedNow = (0 until latestPlayer.mediaItemCount)
                             .map { latestPlayer.getMediaItemAt(it).toSong() }
-                        val room = MAX_QUEUED_AUTOPLAY -
-                            (latestPlayer.currentMediaItemIndex + 1 until latestPlayer.mediaItemCount)
-                                .count { latestPlayer.getMediaItemAt(it).fromAutoplay }
+                        val room = autoplayRoomFor(latestPlayer, latestParty, current.videoId)
                         val fresh = resolved
                             .filterNot { song -> queuedNow.any { QueueBuilder.isSameRecording(it, song) } }
                             .take(room.coerceAtLeast(0))
-                        if (fresh.isNotEmpty()) latestPlayer.addMediaItems(fresh.map { it.toMediaItem() })
+                        if (fresh.isEmpty()) return@launch
+                        latestPlayer.addMediaItems(fresh.map { it.toMediaItem() })
+                        if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += fresh
+                        // A radio page may yield fewer than 25 unique tracks after filtering.
+                        // Show it immediately, then extend from its tail only in a solo mix.
+                        if (fresh.size < room && extraBatches > 0 &&
+                            (latestPlayer.currentMediaItemIndex + 1 until latestPlayer.mediaItemCount)
+                                .all { latestPlayer.getMediaItemAt(it).queueTier == QueueTier.AUTOPLAY }
+                        ) {
+                            extraBatches--
+                            radioSeed = fresh.last()
+                            continue
+                        }
+                        return@launch
                     }
                     if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += resolved
                     return@launch
@@ -3285,7 +3300,6 @@ class PlaybackService : MediaLibraryService() {
                 if (at < 0 || at != latestPlayer.mediaItemCount - 1) return@launch
                 if (emptyRefreshesRemaining-- <= 0) return@launch
                 delay(AUTOPLAY_EMPTY_REFRESH_DELAY_MS)
-                remaining = MAX_QUEUED_AUTOPLAY
             }
         }
     }
