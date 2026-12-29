@@ -7,8 +7,15 @@ import com.music.laya.data.model.Song
 import com.music.laya.playback.QueueCoordinator.asQueueEntry
 import kotlinx.coroutines.CancellationException
 
-/** Most AutoPlay-suggested tracks kept queued ahead of the current one at once. */
+/** Existing budget for mixed queues and shared party queues. */
 const val MAX_QUEUED_AUTOPLAY = 10
+private const val AUTOPLAY_ONLY_TARGET = 25
+
+/** Count only upcoming rows, just like the queue sheet. Never remove existing picks. */
+internal fun autoplayRoom(upcoming: Int, suggestions: Int, inParty: Boolean): Int {
+    val target = if (!inParty && upcoming == suggestions) AUTOPLAY_ONLY_TARGET else MAX_QUEUED_AUTOPLAY
+    return (target - suggestions).coerceAtLeast(0)
+}
 
 /**
  * Whether AutoPlay is on for the music this device is playing.

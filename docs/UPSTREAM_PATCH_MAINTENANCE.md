@@ -1,6 +1,6 @@
 # 커스텀 패치 보존 및 업스트림 업데이트 가이드
 
-기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 기존 릴리스 #8 기준. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
+기준: 2026-12-29, upstream impin2rex/Laya v1.10.1 (e3ce57296ad989bea6c058df9f892cf767e2e4f9), 커스텀 기준 7dcc607ba8a7e4d46177ecc9d47c354396c268aa. 파일·커밋 부록은 릴리스 #8 기준이며 P22는 그 이후 추가했다. 이 문서는 향후 업데이트의 필수 검수 목록이다. 원본 기능과 커스텀 변경을 구분하고, 모든 항목을 검증하기 전 배포하지 않는다.
 
 ## 패치 목록 및 재적용 방법
 
@@ -27,13 +27,14 @@
 | P19 | 고정 APK 서명 | app/build.gradle.kts, workflow, .gitignore 유지. BENCHMARK_KEYSTORE_BASE64/PASSWORD로 기존 JKS 복원, alias laya-benchmark 검증. com.dev.laya.benchmark 유지. 기존 APK와 인증서 SHA-256 일치 및 삭제 없는 업데이트 검증. 새 키 생성 금지. |
 | P20 | 빌드/배포 자동화 | laya-wireguard-build.yml에서 pinned native source, NDK, assembleDevBenchmark, R8, ABI 2종+universal, native payload 검사, SHA256SUMS, 라이선스 및 릴리스/아티팩트 경로 유지. 32비트 ARM 제외. upgrade workflow는 새 버전에 맞게 별도 검토. |
 | P21 | 버전 자동화 | Gradle 실제 버전을 APK/태그/릴리스/아티팩트 이름에 반영하고 실행 번호/시도 횟수 유지. 하드코딩된 이전 버전 제거. |
+| P22 | Android 자동 재생 대기열 | Autoplay.kt의 autoplayRoom과 PlaybackService.kt의 autoplayRoomFor를 유지한다. 현재 곡과 기록을 제외한 다음 곡이 전부 자동 재생이거나 비어 있으면 25곡, 재생 목록이나 수동 추가 곡이 남아 있으면 10곡을 목표로 한다. 공유 파티는 10곡 유지. 요청 전과 응답 후 다시 계산하고 추천 부족 시 단독 재생에서 최대 두 번 더 보충한다. AutoplayFallbackTest 및 실기기에서 단독 재생, 목록 재생, 마지막 곡 전환, 중복 제거를 확인한다. |
 
 ## 업데이트 절차
 
 1. 작업 트리가 깨끗한지 확인하고 기존 main SHA, 릴리스 태그, APK 인증서 지문 및 기존 upstream SHA를 기록한다. 기존 릴리스와 서명 키는 보존한다.
 2. upstream remote를 확인한다. 없으면 `git remote add upstream https://github.com/impin2rex/Laya.git`. `git fetch upstream --tags` 후 새 태그와 커밋을 확인한다.
 3. `git switch main`, `git pull --ff-only`, `git switch -c upgrade/laya-NEW_VERSION`. 기존 기준과 커스텀 기준의 차이를 `git diff OLD_UPSTREAM OLD_CUSTOM` 및 `git log OLD_UPSTREAM..OLD_CUSTOM`로 확보한다.
-4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P21의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
+4. `git merge --no-commit --no-ff NEW_UPSTREAM_TAG`. 충돌 시 새 upstream 구현을 이해한 후 P01~P22의 동작을 재적용한다. ours/theirs 일괄 선택, 전체 파일 덮어쓰기, 기존 커밋 전체 무조건 cherry-pick 금지. 기존 커밋은 참고용이며 이미 병합된 변경은 중복 적용하지 않는다.
 5. `git diff --check`, `git status`, 새 upstream 대비 diff 및 아래 파일 목록을 검토한다. 파일 이동/삭제 시 대체 구현을 기록한다. 새 문자열과 의존성/API 변경을 검토한다.
 6. `./gradlew :app:testDevDebugUnitTest` 및 저장소의 일반 Check/TV CI를 실행한다. 새 버전에서 task 이름이 바뀌면 대응 task 사용. WireGuard 수동 workflow로 실제 서명된 DevBenchmark 빌드를 수행한다. PR CI 성공만으로 서명/네이티브 동작을 보장하지 않는다.
 7. APK마다 aapt/apkanalyzer로 package/version 확인, unzip -l로 ABI별 libmorphewireguard.so 확인, apksigner verify --print-certs로 이전 APK와 인증서 비교, SHA256SUMS 검증.
@@ -64,6 +65,7 @@
 - [ ] P19 적용 및 해당 합격 기준 확인
 - [ ] P20 적용 및 해당 합격 기준 확인
 - [ ] P21 적용 및 해당 합격 기준 확인
+- [ ] P22 단독 재생 25곡, 목록 아래 10곡 및 다음 곡 보충 확인
 - [ ] 기존 APK 위에 설치, 설정/계정/소스 순서/기록 유지 확인
 - [ ] Wi-Fi/모바일 전환, WireGuard egress/DNS 및 실패 시 직접 연결 방지
 - [ ] YouTube, HiRes-Nightly FLAC, Tidal/Qobuz, 다운로드, Spotify/Discord 로그인
