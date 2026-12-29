@@ -1,0 +1,23 @@
+name: Repair WireGuard test 10 tag
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/repair-wireguard-10.yml']
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 245bda33d022380fea6c3d67b58c48844c25ec7e
+      - shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/tags/laya-1.10.1-wireguard-10-1
+          old=ad691d9f3d050eca234696099953f82123284a8e
+          new=245bda33d022380fea6c3d67b58c48844c25ec7e
+          test "$(git rev-parse HEAD)" = "$new"
+          git push --force-with-lease="$ref:$old" origin "$new:$ref"
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$new"
